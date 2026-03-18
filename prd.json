@@ -658,7 +658,7 @@
         "Typecheck passes"
       ],
       "priority": 30,
-      "passes": false,
+      "passes": true,
       "notes": "The entire point of the architecture: no hardcoded trade logic. A configurer adds a 'Roof Deck' scope type, creates a 'Tectum Panel' calculation template with formulas and line item rules, and estimators can immediately use it on their next project. The configurer tools should guide new configurers: 'Start by exploring the pre-built templates to see how they're structured. Then create your own by cloning an existing template and modifying it, or start from scratch.' The formula editor should show live feedback as the configurer types \u2014 both the computed value for sample inputs and the explanation string the estimator will see."
     },
     {

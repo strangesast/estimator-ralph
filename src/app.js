@@ -25,6 +25,8 @@ import { renderChangeOrders } from './change-orders.js';
 import { renderAuditLog } from './audit-log.js';
 import { renderEstimateTemplates } from './estimate-templates.js';
 import { renderValidation } from './validation.js';
+import { renderDivisions, loadSampleDivisions } from './divisions.js';
+import { renderCostCategories, loadDefaultCostCategories } from './cost-categories.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -47,9 +49,11 @@ const routes = [
   { path: 'scope-definitions', label: 'Scope Definitions', section: 'main',     render: renderScopeDefinitions },
   { path: 'calculation-templates', label: 'Calculation Templates', section: 'main', render: renderCalculationTemplates },
   { path: 'calculation-dependencies', label: 'Dependencies', section: 'main', render: renderCalculationDependencies },
+  { path: 'divisions',   label: 'Divisions',              section: 'catalogs', render: renderDivisions },
   { path: 'cost-codes',  label: 'Cost Codes',             section: 'catalogs', render: renderCostCodes },
   { path: 'materials',   label: 'Material Codes',         section: 'catalogs', render: renderMaterialCodes },
   { path: 'wages',       label: 'Wage Calculator',        section: 'catalogs', render: renderWageRates },
+  { path: 'cost-categories', label: 'Cost Categories',    section: 'catalogs', render: renderCostCategories },
   { path: 'estimate-templates', label: 'Estimate Templates', section: 'tools', render: renderEstimateTemplates },
   { path: 'audit-log',   label: 'Audit Log',              section: 'tools',    render: renderAuditLog },
   { path: 'sample-data', label: 'Sample Data',            section: 'tools',    render: renderSampleData },
@@ -293,12 +297,14 @@ async function loadAllSampleData(container) {
     await loadSampleScopeDefinitions();
     await loadSampleMaterialCodes();
     await loadSampleWageRates();
+    await loadSampleDivisions();
+    await loadDefaultCostCategories();
 
     if (btn) {
       btn.textContent = 'Sample Data Loaded ✓';
     }
     const msg = el('p', { className: 'welcome__text', style: { color: 'var(--color-success)', marginTop: 'var(--space-sm)' } },
-      'Sample data loaded successfully — 15 calculation templates, 7 scope definitions, material codes, and wage rates. Explore Calculation Templates or create a project to get started.',
+      'Sample data loaded successfully — 15 calculation templates, 7 scope definitions, material codes, wage rates, divisions, and cost categories. Explore Calculation Templates or create a project to get started.',
     );
     const actions = container.querySelector('.welcome__actions');
     if (actions && actions.parentNode) {
@@ -337,6 +343,8 @@ function renderSampleData(container) {
         await loadSampleScopeDefinitions();
         await loadSampleMaterialCodes();
         await loadSampleWageRates();
+        await loadSampleDivisions();
+        await loadDefaultCostCategories();
         loadBtn.textContent = 'Sample Data Loaded ✓';
         const note = el('p', { style: { color: 'var(--color-success)', marginTop: 'var(--space-sm)' } },
           'All sample data loaded successfully.',

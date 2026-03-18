@@ -20,6 +20,16 @@ import {
  */
 
 /**
+ * @typedef {Object} ScopeCustomField
+ * @property {string} field_name - Machine-readable name, e.g. 'floor_count'
+ * @property {string} label - Display label, e.g. 'Floor Count'
+ * @property {'text'|'number'|'select'|'boolean'} field_type - Input type
+ * @property {string} default_value - Default value for the field
+ * @property {string} options - Comma-separated options for select fields
+ * @property {boolean} required - Whether the field is required
+ */
+
+/**
  * @typedef {Object} ScopeDefinition
  * @property {string} id
  * @property {string} code - e.g. 'gypsum-underlayment'
@@ -28,6 +38,7 @@ import {
  * @property {ScopeCategory} category - e.g. 'Interiors', 'Structure'
  * @property {string[]} takeoff_categories - Which takeoff data matches this scope
  * @property {string[]} default_calculation_templates - Auto-activated template codes
+ * @property {ScopeCustomField[]} custom_fields - User-defined fields for this scope type
  * @property {string} createdAt
  * @property {string} updatedAt
  */
@@ -46,6 +57,7 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     category: 'Interiors',
     takeoff_categories: ['flooring', 'underlayment', 'gypsum'],
     default_calculation_templates: ['gypsum-material', 'gypsum-labor'],
+    custom_fields: [],
   },
   {
     code: 'metal-framing',
@@ -54,6 +66,7 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     category: 'Structure',
     takeoff_categories: ['framing', 'metal-stud', 'walls'],
     default_calculation_templates: ['framing-material', 'framing-labor'],
+    custom_fields: [],
   },
   {
     code: 'drywall-finishing',
@@ -62,6 +75,7 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     category: 'Interiors',
     takeoff_categories: ['drywall', 'gypsum-board', 'finishing'],
     default_calculation_templates: ['drywall-material', 'drywall-labor'],
+    custom_fields: [],
   },
   {
     code: 'acoustical-ceilings',
@@ -70,6 +84,7 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     category: 'Interiors',
     takeoff_categories: ['ceilings', 'acoustical', 'suspended'],
     default_calculation_templates: ['ceiling-material', 'ceiling-labor'],
+    custom_fields: [],
   },
   {
     code: 'demolition-interior',
@@ -78,6 +93,7 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     category: 'Demolition',
     takeoff_categories: ['demolition', 'removal', 'disposal'],
     default_calculation_templates: ['demo-labor', 'demo-equipment'],
+    custom_fields: [],
   },
   {
     code: 'sound-mat',
@@ -86,6 +102,7 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     category: 'Interiors',
     takeoff_categories: ['acoustical', 'sound-mat', 'flooring'],
     default_calculation_templates: ['sound-mat-material'],
+    custom_fields: [],
   },
   {
     code: 'equipment-travel',
@@ -94,6 +111,7 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     category: 'General',
     takeoff_categories: ['equipment', 'travel', 'mobilization'],
     default_calculation_templates: ['equip-rental', 'travel'],
+    custom_fields: [],
   },
 ];
 
@@ -564,6 +582,14 @@ function renderScopeCard(sd) {
           ...templateTags,
         )
       : el('span'),
+    (sd.custom_fields && sd.custom_fields.length > 0)
+      ? el('div', { className: 'scope-card__tags' },
+          el('span', { className: 'scope-card__tags-label' }, 'Custom fields:'),
+          ...sd.custom_fields.map((/** @type {Record<string, any>} */ f) =>
+            el('span', { className: 'scope-card__tag' }, `${f.label || f.field_name} (${f.field_type})`),
+          ),
+        )
+      : el('span'),
   );
 
   return card;
@@ -733,6 +759,16 @@ function showScopeEditDialog(scopeDef) {
           value: isEdit ? (scopeDef.default_calculation_templates || []).join(', ') : '',
         }),
       ),
+      el('div', { className: 'form-section-label' }, 'Custom Fields'),
+      el('p', { className: 'form-hint', style: { marginBottom: 'var(--space-sm)' } },
+        'Define custom data fields that estimators fill in when using this scope. These fields appear in the scope configuration form.',
+      ),
+      el('div', { id: 'custom-fields-list' }),
+      el('button', {
+        className: 'btn btn--sm btn--secondary',
+        style: { marginTop: 'var(--space-xs)' },
+        onClick: (/** @type {Event} */ e) => { e.preventDefault(); addCustomFieldRow(null); },
+      }, '+ Add Custom Field'),
       el('div', { id: 'scope-edit-status', style: { display: 'none' } }),
     ),
     el('div', { className: 'modal__footer' },
@@ -745,6 +781,123 @@ function showScopeEditDialog(scopeDef) {
   );
 
   overlay.appendChild(modal);
+
+  // Populate existing custom fields
+  if (isEdit && scopeDef.custom_fields && scopeDef.custom_fields.length > 0) {
+    for (const cf of scopeDef.custom_fields) {
+      addCustomFieldRow(cf);
+    }
+  }
+}
+
+/** @type {number} */
+let customFieldCounter = 0;
+
+/**
+ * Add a custom field row to the edit dialog.
+ * @param {Record<string, any>|null} field - Existing field data, or null for a new blank row
+ */
+function addCustomFieldRow(field) {
+  const list = document.getElementById('custom-fields-list');
+  if (!list) return;
+
+  const idx = customFieldCounter++;
+  const row = el('div', {
+    className: 'form-row',
+    style: { alignItems: 'flex-end', gap: 'var(--space-xs)', marginBottom: 'var(--space-xs)' },
+    'data-cf-idx': String(idx),
+  },
+    el('div', { className: 'form-group', style: { flex: '1' } },
+      el('input', {
+        className: 'form-input',
+        'data-cf-field': 'field_name',
+        'data-cf-row': String(idx),
+        type: 'text',
+        placeholder: 'field_name',
+        value: field ? field.field_name || '' : '',
+      }),
+    ),
+    el('div', { className: 'form-group', style: { flex: '1' } },
+      el('input', {
+        className: 'form-input',
+        'data-cf-field': 'label',
+        'data-cf-row': String(idx),
+        type: 'text',
+        placeholder: 'Display Label',
+        value: field ? field.label || '' : '',
+      }),
+    ),
+    el('div', { className: 'form-group', style: { flex: '0 0 100px' } },
+      el('select', {
+        className: 'form-input',
+        'data-cf-field': 'field_type',
+        'data-cf-row': String(idx),
+      },
+        ...['text', 'number', 'select', 'boolean'].map((t) =>
+          el('option', {
+            value: t,
+            ...(field && field.field_type === t ? { selected: 'selected' } : {}),
+          }, t),
+        ),
+      ),
+    ),
+    el('div', { className: 'form-group', style: { flex: '0 0 80px' } },
+      el('input', {
+        className: 'form-input',
+        'data-cf-field': 'default_value',
+        'data-cf-row': String(idx),
+        type: 'text',
+        placeholder: 'Default',
+        value: field ? field.default_value || '' : '',
+      }),
+    ),
+    el('button', {
+      className: 'btn btn--sm btn--danger',
+      style: { marginBottom: 'var(--space-xs)' },
+      onClick: (/** @type {Event} */ e) => {
+        e.preventDefault();
+        const target = /** @type {HTMLElement} */ (e.currentTarget);
+        const parent = target.parentElement;
+        if (parent) parent.remove();
+      },
+    }, '\u00d7'),
+  );
+  list.appendChild(row);
+}
+
+/**
+ * Read all custom field rows from the dialog DOM.
+ * @returns {ScopeCustomField[]}
+ */
+function readCustomFieldRows() {
+  const list = document.getElementById('custom-fields-list');
+  if (!list) return [];
+
+  /** @type {ScopeCustomField[]} */
+  const fields = [];
+  const rows = list.querySelectorAll('[data-cf-idx]');
+
+  rows.forEach((row) => {
+    const idx = row.getAttribute('data-cf-idx') || '';
+    const fieldName = /** @type {HTMLInputElement|null} */ (row.querySelector(`[data-cf-field="field_name"][data-cf-row="${idx}"]`));
+    const label = /** @type {HTMLInputElement|null} */ (row.querySelector(`[data-cf-field="label"][data-cf-row="${idx}"]`));
+    const fieldType = /** @type {HTMLSelectElement|null} */ (row.querySelector(`[data-cf-field="field_type"][data-cf-row="${idx}"]`));
+    const defaultVal = /** @type {HTMLInputElement|null} */ (row.querySelector(`[data-cf-field="default_value"][data-cf-row="${idx}"]`));
+
+    const nameVal = fieldName ? fieldName.value.trim() : '';
+    if (!nameVal) return; // Skip empty rows
+
+    fields.push({
+      field_name: nameVal,
+      label: label ? label.value.trim() : nameVal,
+      field_type: /** @type {'text'|'number'|'select'|'boolean'} */ (fieldType ? fieldType.value : 'text'),
+      default_value: defaultVal ? defaultVal.value.trim() : '',
+      options: '',
+      required: false,
+    });
+  });
+
+  return fields;
 }
 
 /**
@@ -787,6 +940,7 @@ async function saveScopeEditDialog(existingId) {
     category: parseScopeCategory(cat.value),
     takeoff_categories: parseCommaList(takeoff.value),
     default_calculation_templates: parseCommaList(templates.value),
+    custom_fields: readCustomFieldRows(),
   };
 
   if (existingId) {

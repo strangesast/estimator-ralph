@@ -92,6 +92,12 @@
 - Validation route: `#/validation` — `renderValidation()` from `validation.js`; under `tools` section in sidebar
 - Validation runs `evaluateAll()` stateless (no IndexedDB needed) — formulas + inputs + empty catalogs
 - Determinism check: JSON.stringify two evaluateAll runs and compare for byte-identical output
+- Divisions route: `#/divisions` — `renderDivisions()` from `divisions.js`; under `catalogs` section in sidebar
+- `divisions` store (DB_VERSION 10) stores data-driven CSI division entries with code, name, description, cost_code_range_start/end, display_order
+- Cost categories route: `#/cost-categories` — `renderCostCategories()` from `cost-categories.js`; under `catalogs` section
+- `costCategories` store (DB_VERSION 10) stores data-driven cost categories with aggregation_rule (SUM, AVERAGE, MAX, LAST), is_builtin flag
+- `getAllCostCategories()` / `getCostCategoryCodes()` from `cost-categories.js` — dynamic cost category lookup with fallback to defaults
+- Scope definitions support `custom_fields[]` — each field has field_name, label, field_type (text/number/select/boolean), default_value
 
 ---
 
@@ -466,4 +472,20 @@
   - Expected values must be pre-computed carefully: CEIL is applied after percent conversion (5% → 0.05 in arithmetic)
   - Determinism check is trivial: JSON.stringify two runs and compare — the engine is fully deterministic
   - Formula definitions from SAMPLE_TEMPLATES in calculation-templates.js can be duplicated into validation.js since the validation must work independently of loaded catalog data
+---
+
+## 2026-03-18 - US-030
+- What was implemented: Configurer tools — extensible scopes, calculation templates, and cost categories
+  - Created `src/divisions.js` — full CRUD UI for data-driven divisions (code, name, description, cost code ranges, display order) with sample CSI MasterFormat divisions, catalog versioning, and audit trail
+  - Created `src/cost-categories.js` — full CRUD UI for data-driven cost categories with aggregation rules (SUM, AVERAGE, MAX, LAST), built-in vs custom flag, chip color classes, catalog versioning, and audit trail
+  - Updated `src/scope-definitions.js` — added custom fields support (field_name, label, field_type, default_value) with dynamic add/remove UI in the edit dialog, plus display on scope cards
+  - Updated `src/db.js` — added `divisions` and `costCategories` stores, bumped DB_VERSION to 10
+  - Updated `src/app.js` — added routes for `#/divisions` and `#/cost-categories` under catalogs section, wired sample data loaders
+- Files changed: src/db.js, src/app.js, src/scope-definitions.js, src/divisions.js (new), src/cost-categories.js (new), prd.json
+- **Learnings for future iterations:**
+  - Calculation templates and formula editor with live preview already existed from prior stories — no changes needed
+  - Catalog versioning + audit trail was already built into db.js — just call `createCatalogVersion()` and `logAuditEvent()` for new catalogs
+  - Pinned catalog versions on projects ensure existing estimates aren't affected — no additional code needed
+  - When adding new typedef properties, ensure all existing sample data arrays include the new field to avoid TS errors
+  - `getAllCostCategories()` and `getCostCategoryCodes()` provide dynamic category lookup with defaults fallback — use these when other modules need category data
 ---
