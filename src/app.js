@@ -23,6 +23,7 @@ import { renderCatalogUpgrade } from './catalog-upgrade.js';
 import { renderProposal } from './proposal.js';
 import { renderChangeOrders } from './change-orders.js';
 import { renderTasks } from './tasks.js';
+import { renderReview } from './review.js';
 import { renderAuditLog } from './audit-log.js';
 import { renderEstimateTemplates } from './estimate-templates.js';
 import { renderValidation } from './validation.js';
@@ -208,8 +209,10 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
     case 'tasks':
       await renderTasks(contentContainer, projectId);
       break;
-    case 'equipment-travel':
     case 'review':
+      await renderReview(contentContainer, projectId);
+      break;
+    case 'equipment-travel':
       renderStagePlaceholder(contentContainer, projectId, subpage, scopeParam);
       break;
     default:

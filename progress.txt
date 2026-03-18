@@ -524,3 +524,19 @@
   - Auto-generated tasks are synthetic (not persisted) — generated on render from incomplete required workflow stages
   - Task route: `#/project/{id}/tasks` — simple route (no scope param)
 ---
+
+## 2026-03-18 - US-033
+- What was implemented: Review stage with pre-submission checklist and approval at #/project/{id}/review
+- Auto-verified checklist items: scope selection done, all required stages completed, no calculations pending recalculation, all line items generated
+- Manual checklist items: risk assessment acknowledged, attachments reviewed
+- Cost summary panel: category breakdown with percentages, overhead/profit/contingency, grand total
+- Finalize button: creates immutable version snapshot via createEstimateVersion(), marks review stage complete, logs audit event
+- Incomplete auto-check items link to the relevant page for fixing
+- Cannot finalize if required stages are incomplete or manual items unacknowledged
+- Files changed: src/review.js (new), src/app.js (import + route), src/styles.css (rev-* styles)
+- **Learnings for future iterations:**
+  - `generateWorkflowStages()` requires scopeDefs cast to `Array<{id, name, code, category}>` for typecheck
+  - `getEntitiesNeedingRecalculation()` returns all entities across all projects — filter by project scope IDs
+  - Review stage is at display_order 9 in workflow, depends on overhead-profit
+  - `createEstimateVersion()` handles snapshot creation, version numbering, and working version management
+---
