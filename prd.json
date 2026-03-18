@@ -602,7 +602,7 @@
         "Typecheck passes"
       ],
       "priority": 36,
-      "passes": false,
+      "passes": true,
       "notes": "The 17 sample estimates are in the example-estimates/ directory."
     },
     {
@@ -620,7 +620,7 @@
         "Typecheck passes"
       ],
       "priority": 37,
-      "passes": false,
+      "passes": true,
       "notes": ""
     },
     {

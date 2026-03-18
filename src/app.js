@@ -343,6 +343,14 @@ import {
   validateAllProjects,
   validateProject,
 } from './validation.js';
+import {
+  getTemplates,
+  getTemplate,
+  createTemplate,
+  deleteTemplate,
+  createProjectFromTemplate,
+  cloneProject,
+} from './templates.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -354,6 +362,7 @@ const routes = {
   '/material-codes': renderMaterialCodes,
   '/wage-calculator': renderWageCalculator,
   '/audit-log': renderAuditLog,
+  '/templates': renderTemplates,
   '/sample-data': renderSampleData,
   '/validation': renderValidation,
 };
@@ -450,6 +459,24 @@ async function renderProjects() {
         <h3 id="proj-modal-title">New Project</h3>
         <form id="project-form">
           <input type="hidden" id="proj-id" value="">
+          <input type="hidden" id="proj-create-mode" value="blank">
+          <input type="hidden" id="proj-source-id" value="">
+          <div id="proj-start-section" class="form-group">
+            <label class="form-label">Starting Point</label>
+            <div style="display:flex;gap:var(--spacing-sm);flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm proj-start-btn" data-mode="blank">Blank</button>
+              <button type="button" class="btn btn-secondary btn-sm proj-start-btn" data-mode="template">From Template</button>
+              <button type="button" class="btn btn-secondary btn-sm proj-start-btn" data-mode="clone">Clone Existing</button>
+            </div>
+          </div>
+          <div id="proj-template-picker" class="form-group" style="display:none">
+            <label class="form-label" for="proj-template-select">Template</label>
+            <select class="form-input" id="proj-template-select"></select>
+          </div>
+          <div id="proj-clone-picker" class="form-group" style="display:none">
+            <label class="form-label" for="proj-clone-select">Clone From</label>
+            <select class="form-input" id="proj-clone-select"></select>
+          </div>
           <div class="form-group">
             <label class="form-label" for="proj-name">Project Name</label>
             <input class="form-input" type="text" id="proj-name" name="name" required>
@@ -490,11 +517,52 @@ function setupProjectListListeners(projects) {
   const modalTitle = document.getElementById('proj-modal-title');
   const idField = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-id'));
 
+  const createModeField = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-create-mode'));
+  const sourceIdField = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-source-id'));
+  const startSection = document.getElementById('proj-start-section');
+  const templatePicker = document.getElementById('proj-template-picker');
+  const clonePicker = document.getElementById('proj-clone-picker');
+  const templateSelect = /** @type {HTMLSelectElement|null} */ (document.getElementById('proj-template-select'));
+  const cloneSelect = /** @type {HTMLSelectElement|null} */ (document.getElementById('proj-clone-select'));
+
+  /** @param {string} mode */
+  function setCreateMode(mode) {
+    if (createModeField) createModeField.value = mode;
+    if (sourceIdField) sourceIdField.value = '';
+    document.querySelectorAll('.proj-start-btn').forEach((b) => {
+      b.classList.toggle('btn-primary', b.getAttribute('data-mode') === mode);
+      b.classList.toggle('btn-secondary', b.getAttribute('data-mode') !== mode);
+    });
+    if (templatePicker) templatePicker.style.display = mode === 'template' ? '' : 'none';
+    if (clonePicker) clonePicker.style.display = mode === 'clone' ? '' : 'none';
+  }
+
+  document.querySelectorAll('.proj-start-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setCreateMode(btn.getAttribute('data-mode') || 'blank');
+    });
+  });
+
   if (newBtn && modal && modalTitle && idField) {
-    newBtn.addEventListener('click', () => {
+    newBtn.addEventListener('click', async () => {
       modalTitle.textContent = 'New Project';
       idField.value = '';
       if (form) form.reset();
+      setCreateMode('blank');
+      if (startSection) startSection.style.display = '';
+      // Populate template options
+      if (templateSelect) {
+        const templates = await getTemplates();
+        templateSelect.innerHTML = templates.length === 0
+          ? '<option value="">No templates available</option>'
+          : templates.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.jobType || 'general')})</option>`).join('');
+      }
+      // Populate clone options
+      if (cloneSelect) {
+        cloneSelect.innerHTML = projects.length === 0
+          ? '<option value="">No projects available</option>'
+          : projects.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+      }
       modal.style.display = 'flex';
     });
   }
@@ -523,9 +591,17 @@ function setupProjectListListeners(projects) {
       };
 
       if (idField.value) {
+        // Editing existing project
         await updateProject(idField.value, data, 'user');
       } else {
-        await createProject(data, 'user');
+        const mode = createModeField ? createModeField.value : 'blank';
+        if (mode === 'template' && templateSelect && templateSelect.value) {
+          await createProjectFromTemplate(templateSelect.value, data, 'user');
+        } else if (mode === 'clone' && cloneSelect && cloneSelect.value) {
+          await cloneProject(cloneSelect.value, data, 'user');
+        } else {
+          await createProject(data, 'user');
+        }
       }
       modal.style.display = 'none';
       renderProjects();
@@ -552,6 +628,9 @@ function setupProjectListListeners(projects) {
       if (!proj || !modal || !modalTitle || !idField) return;
       modalTitle.textContent = 'Edit Project';
       idField.value = id || '';
+      if (startSection) startSection.style.display = 'none';
+      if (templatePicker) templatePicker.style.display = 'none';
+      if (clonePicker) clonePicker.style.display = 'none';
       const nameInput = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-name'));
       const companyInput = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-company'));
       const bidDateInput = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-bidDate'));
@@ -6240,6 +6319,137 @@ async function renderCatalogPins(projectId) {
       }
     });
   }
+}
+
+// --- Templates View ---
+
+async function renderTemplates() {
+  renderMain(`<h2 class="view-title">Templates</h2><div class="card"><p>Loading...</p></div>`);
+
+  const templates = await getTemplates();
+  const projects = await getProjects();
+
+  let tableHtml = '';
+  if (templates.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No templates yet. Create a template from a project's detail page.</p></div>`;
+  } else {
+    const headerRow = '<th>Name</th><th>Job Type</th><th>Source Project</th><th>Author</th><th>Created</th><th>Actions</th>';
+    const bodyRows = templates
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .map((t) =>
+        `<tr>` +
+        `<td><strong>${escapeHtml(t.name || '')}</strong></td>` +
+        `<td>${escapeHtml(t.jobType || '')}</td>` +
+        `<td>${escapeHtml(t.sourceProjectName || '')}</td>` +
+        `<td>${escapeHtml(t.author || '')}</td>` +
+        `<td>${escapeHtml(formatDate(t.createdAt || ''))}</td>` +
+        `<td class="action-cell">` +
+        `<button class="btn btn-danger btn-sm" data-action="tpl-delete" data-id="${escapeHtml(t.id)}">Delete</button>` +
+        `</td></tr>`
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
+  // Build project options for the create-template modal
+  const projectOptions = projects
+    .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+    .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
+    .join('');
+
+  renderMain(`
+    <div class="view-header">
+      <h2 class="view-title">Templates</h2>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-new-template">Create Template</button>
+      <span class="record-count">${templates.length} templates</span>
+    </div>
+    <div class="card">
+      ${tableHtml}
+    </div>
+    <p class="text-muted" style="margin-top:var(--spacing-sm)">
+      Templates capture scope structure, material line items, cost code selections, equipment/travel defaults, and catalog version pins from a project.
+      Use them when creating a new project to pre-populate data.
+    </p>
+    <div id="tpl-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3>Create Template from Project</h3>
+        <form id="tpl-form">
+          <div class="form-group">
+            <label class="form-label" for="tpl-source">Source Project</label>
+            <select class="form-input" id="tpl-source" required>${projectOptions || '<option value="">No projects available</option>'}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="tpl-name">Template Name</label>
+            <input class="form-input" type="text" id="tpl-name" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="tpl-desc">Description</label>
+            <input class="form-input" type="text" id="tpl-desc">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="tpl-jobtype">Job Type Tag</label>
+            <input class="form-input" type="text" id="tpl-jobtype" placeholder="e.g. commercial, residential, industrial">
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Create Template</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-tpl-modal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `);
+
+  // Event listeners
+  const tplModal = document.getElementById('tpl-modal');
+  const newTplBtn = document.getElementById('btn-new-template');
+  const cancelTplBtn = document.getElementById('btn-cancel-tpl-modal');
+  const tplForm = /** @type {HTMLFormElement|null} */ (document.getElementById('tpl-form'));
+
+  if (newTplBtn && tplModal) {
+    newTplBtn.addEventListener('click', () => {
+      if (projects.length === 0) {
+        alert('Create a project first before making a template.');
+        return;
+      }
+      tplModal.style.display = 'flex';
+    });
+  }
+  if (cancelTplBtn && tplModal) {
+    cancelTplBtn.addEventListener('click', () => { tplModal.style.display = 'none'; });
+    const backdrop = tplModal.querySelector('.modal-backdrop');
+    if (backdrop) backdrop.addEventListener('click', () => { tplModal.style.display = 'none'; });
+  }
+  if (tplForm && tplModal) {
+    tplForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sourceSelect = /** @type {HTMLSelectElement|null} */ (document.getElementById('tpl-source'));
+      const nameInput = /** @type {HTMLInputElement|null} */ (document.getElementById('tpl-name'));
+      const descInput = /** @type {HTMLInputElement|null} */ (document.getElementById('tpl-desc'));
+      const jobTypeInput = /** @type {HTMLInputElement|null} */ (document.getElementById('tpl-jobtype'));
+      const sourceId = sourceSelect ? sourceSelect.value : '';
+      const name = nameInput ? nameInput.value : '';
+      const desc = descInput ? descInput.value : '';
+      const jobType = jobTypeInput ? jobTypeInput.value : '';
+      if (!sourceId || !name) return;
+      await createTemplate(sourceId, name, desc, jobType, 'user');
+      tplModal.style.display = 'none';
+      renderTemplates();
+    });
+  }
+
+  // Delete template buttons
+  document.querySelectorAll('[data-action="tpl-delete"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      if (id && confirm('Delete this template?')) {
+        await deleteTemplate(id, 'user');
+        renderTemplates();
+      }
+    });
+  });
 }
 
 // --- Sample Data View ---
