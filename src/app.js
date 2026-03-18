@@ -57,6 +57,14 @@ import {
   SCOPE_KEY_COLUMNS,
   SCOPE_HEADERS,
 } from './scopes.js';
+import {
+  getItemCosts,
+  getItemCostMeta,
+  importItemCostsFromCSV,
+  ITEM_COST_COLUMNS,
+  ITEM_COST_KEY_COLUMNS,
+  ITEM_COST_HEADERS,
+} from './item-cost.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -307,6 +315,10 @@ async function renderProjectDetail(params) {
     renderProjectScopes(projectId);
     return;
   }
+  if (subRoute === 'item-costs') {
+    renderProjectItemCosts(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -337,6 +349,11 @@ async function renderProjectDetail(params) {
     </div>
     <div class="project-nav" style="margin-bottom:var(--spacing-md)">
       <a href="#/project/${escapeHtml(projectId)}/scopes" class="btn btn-secondary">Scopes &amp; Alternates</a>
+      <a href="#/project/${escapeHtml(projectId)}/item-costs" class="btn btn-secondary">Item Cost Data</a>
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
+      <input type="file" id="itemcost-csv-file-input" accept=".csv" style="display:none">
     </div>
     <div class="project-summary-grid">
       <div class="card">
@@ -360,6 +377,123 @@ async function renderProjectDetail(params) {
       </div>
     </div>
   `);
+
+  // Item cost CSV import button
+  const importItemCostBtn = document.getElementById('btn-import-itemcost-csv');
+  const itemCostFileInput = /** @type {HTMLInputElement|null} */ (document.getElementById('itemcost-csv-file-input'));
+  if (importItemCostBtn && itemCostFileInput) {
+    importItemCostBtn.addEventListener('click', () => itemCostFileInput.click());
+    itemCostFileInput.addEventListener('change', async () => {
+      const file = itemCostFileInput.files && itemCostFileInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const result = await importItemCostsFromCSV(projectId, text, file.name, 'user');
+      if (result.warnings.length > 0) {
+        alert(`Imported ${result.imported} rows with ${result.warnings.length} warning(s).\n\n` +
+          result.warnings.slice(0, 10).map((w) => `Row ${w.row}: ${w.message}`).join('\n') +
+          (result.warnings.length > 10 ? `\n...and ${result.warnings.length - 10} more` : ''));
+      } else {
+        alert(`Successfully imported ${result.imported} rows.`);
+      }
+      renderProjectDetail(params);
+    });
+  }
+}
+
+/** Whether to show all 16 columns or just key columns in the item costs view. */
+let itemCostsShowAll = false;
+
+/**
+ * Render the item cost data view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectItemCosts(projectId) {
+  renderMain(`<h2 class="view-title">Loading item costs...</h2>`);
+
+  const [project, rows, meta] = await Promise.all([
+    getProject(projectId),
+    getItemCosts(projectId),
+    getItemCostMeta(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const metaInfo = meta
+    ? `<span class="version-badge">Imported ${escapeHtml(formatDate(meta.timestamp))}${meta.sourceFilename ? ` from ${escapeHtml(meta.sourceFilename)}` : ''}</span>` +
+      (meta.warningCount > 0 ? ` <span class="status-badge status-draft">${meta.warningCount} warning(s)</span>` : '')
+    : '';
+
+  const tableColumns = itemCostsShowAll ? ITEM_COST_COLUMNS : ITEM_COST_KEY_COLUMNS;
+
+  let tableHtml = '';
+  if (rows.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No item cost data imported. Upload an item cost CSV to get started.</p></div>`;
+  } else {
+    const headerRow = tableColumns
+      .map((col) => `<th>${/** @type {Record<string, any>} */ (ITEM_COST_HEADERS)[col] || col}</th>`)
+      .join('');
+    const bodyRows = rows
+      .map(
+        (row) =>
+          '<tr>' +
+          tableColumns.map((col) => `<td>${escapeHtml(String(/** @type {Record<string, any>} */ (row)[col] ?? ''))}</td>`).join('') +
+          '</tr>'
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
+  const toggleLabel = itemCostsShowAll ? 'Show Key Columns' : 'Show All Columns';
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; ${escapeHtml(project.name)}</a>
+      <h2 class="view-title">Item Cost Data</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-import-ic-csv">Import Item Cost CSV</button>
+      <input type="file" id="ic-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-secondary" id="btn-toggle-ic-columns">${toggleLabel}</button>
+      <span class="record-count">${rows.length} rows</span>
+    </div>
+    <div class="card">
+      ${tableHtml}
+    </div>
+  `);
+
+  // Event listeners
+  const importBtn = document.getElementById('btn-import-ic-csv');
+  const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById('ic-csv-file-input'));
+  const toggleBtn = document.getElementById('btn-toggle-ic-columns');
+
+  if (importBtn && fileInput) {
+    importBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const result = await importItemCostsFromCSV(projectId, text, file.name, 'user');
+      if (result.warnings.length > 0) {
+        alert(`Imported ${result.imported} rows with ${result.warnings.length} warning(s).\n\n` +
+          result.warnings.slice(0, 10).map((w) => `Row ${w.row}: ${w.message}`).join('\n') +
+          (result.warnings.length > 10 ? `\n...and ${result.warnings.length - 10} more` : ''));
+      } else {
+        alert(`Successfully imported ${result.imported} rows.`);
+      }
+      renderProjectItemCosts(projectId);
+    });
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      itemCostsShowAll = !itemCostsShowAll;
+      renderProjectItemCosts(projectId);
+    });
+  }
 }
 
 async function renderCostCodesView() {
