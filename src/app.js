@@ -240,6 +240,20 @@ import {
   isNumeric as isFpNumeric,
   isPctColumn as isFpPctColumn,
 } from './fp-estimate.js';
+import {
+  getEFEstimateData,
+  getEFEstimateMeta,
+  computeAndSave as computeEFEstimate,
+  getSummary as getEFSummary,
+  getDivisionSummary as getEFDivisionSummary,
+  getEFFormulaInfo,
+  EF_COLUMNS,
+  EF_KEY_COLUMNS,
+  EF_HEADERS,
+  isNumeric as isEfNumeric,
+  isPctColumn as isEfPctColumn,
+  mountEFVirtualGrid,
+} from './ef-estimate.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -542,6 +556,10 @@ async function renderProjectDetail(params) {
     renderProjectFPEstimate(projectId);
     return;
   }
+  if (subRoute === 'ef-estimate') {
+    renderProjectEFEstimate(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -585,6 +603,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/revenue-budget" class="btn btn-secondary">Revenue Budget</a>
       <a href="#/project/${escapeHtml(projectId)}/dr-estimate" class="btn btn-secondary">DR Estimate</a>
       <a href="#/project/${escapeHtml(projectId)}/fp-estimate" class="btn btn-secondary">FP Estimate</a>
+      <a href="#/project/${escapeHtml(projectId)}/ef-estimate" class="btn btn-secondary">EF Estimate</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -2529,6 +2548,7 @@ async function renderProjectRevenueBudget(projectId) {
 
 let drShowAll = false;
 let fpShowAll = false;
+let efShowAll = false;
 
 /**
  * @param {string} projectId
@@ -2847,6 +2867,157 @@ async function renderProjectFPEstimate(projectId) {
     fpToggleBtn.addEventListener('click', () => {
       fpShowAll = !fpShowAll;
       renderProjectFPEstimate(projectId);
+    });
+  }
+}
+
+// ─── EF Estimate ────────────────────────────────────────────────────────────
+
+/**
+ * @param {string} projectId
+ */
+async function renderProjectEFEstimate(projectId) {
+  renderMain(`<h2 class="view-title">Loading EF Estimate...</h2>`);
+
+  const [project, mceRows, scopeRows, wageRows, costBudgetData, revenueBudgetData, drRows, fpRows] = await Promise.all([
+    getProject(projectId),
+    getMaterialCostEntries(projectId),
+    getScopes(projectId),
+    getWageEntries(),
+    getCostBudgetData(projectId),
+    getRevenueBudgetData(projectId),
+    getDREstimateData(projectId),
+    getFPEstimateData(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  if (!mceRows || mceRows.length === 0) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">EF Estimate &mdash; ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No material cost data available</h3>
+        <p>Complete the Material Cost Entry first, then return here to generate the EF Estimate.</p>
+        <a href="#/project/${escapeHtml(projectId)}/material-costs" class="btn btn-primary">Go to Material Cost Entry</a>
+      </div>
+    `);
+    return;
+  }
+
+  // Compute EF estimate
+  const costBudgetRows = costBudgetData.accumRows || [];
+  const revenueBudgetRows = revenueBudgetData.rbRows || [];
+  const efRows = await computeEFEstimate(projectId, mceRows, scopeRows, wageRows, costBudgetRows, revenueBudgetRows, drRows, fpRows, {}, 'user');
+  const summary = getEFSummary(efRows);
+  const divSummary = getEFDivisionSummary(efRows);
+  const meta = await getEFEstimateMeta(projectId);
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${efRows.length} rows | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Division summary table
+  let divBodyHtml = '';
+  for (const ds of divSummary) {
+    divBodyHtml += `<tr>
+      <td>${escapeHtml(ds.division)}</td>
+      <td style="text-align:right">${ds.laborCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.materialCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.totalCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.bidPrice.toFixed(2)}</td>
+      <td style="text-align:right">${ds.revenue.toFixed(2)}</td>
+      <td style="text-align:right">${ds.margin.toFixed(2)}</td>
+      <td style="text-align:right">${ds.marginPct.toFixed(1)}%</td>
+      <td style="text-align:right">${ds.finalEstimate.toFixed(2)}</td>
+    </tr>`;
+  }
+  divBodyHtml += `<tr style="font-weight:bold;border-top:2px solid var(--color-border)">
+    <td>TOTAL</td>
+    <td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalBaseCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalBidPrice.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalRevenue.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalMargin.toFixed(2)}</td>
+    <td style="text-align:right">${summary.marginPct.toFixed(1)}%</td>
+    <td style="text-align:right">$${summary.totalFinalEstimate.toFixed(2)}</td>
+  </tr>`;
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">EF Estimate &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="ef-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="ef-toggle-cols">${efShowAll ? 'Key Columns' : 'All Columns'}</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">EF Estimate Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Total Labor Cost</td><td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Total Material Cost</td><td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Base Cost</td><td style="text-align:right">$${summary.totalBaseCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Markup</td><td style="text-align:right">$${summary.totalMarkup.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Contingency</td><td style="text-align:right">$${summary.totalContingency.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Overhead</td><td style="text-align:right">$${summary.totalOverhead.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Bid Price</td><td style="text-align:right">$${summary.totalBidPrice.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Revenue</td><td style="text-align:right">$${summary.totalRevenue.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Margin</td><td style="text-align:right">$${summary.totalMargin.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Margin %</td><td style="text-align:right">${summary.marginPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Escalation</td><td style="text-align:right">$${summary.totalEscalation.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Risk</td><td style="text-align:right">$${summary.totalRisk.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Mgmt Reserve</td><td style="text-align:right">$${summary.totalManagementReserve.toFixed(2)}</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Final Estimate</td><td style="text-align:right">$${summary.totalFinalEstimate.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Rows</td><td style="text-align:right">${summary.rowCount}</td></tr>
+        <tr><td class="detail-label">Scopes</td><td style="text-align:right">${summary.scopeCount}</td></tr>
+        <tr><td class="detail-label">Divisions</td><td style="text-align:right">${summary.divisionCount}</td></tr>
+      </table>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">By Division (${divSummary.length} divisions)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Division</th><th>Labor $</th><th>Material $</th><th>Base Cost</th><th>Bid Price</th><th>Revenue</th><th>Margin</th><th>Margin %</th><th>Final Est</th></tr></thead>
+          <tbody>${divBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">EF Estimate Detail (${efRows.length} rows) &mdash; Virtualized</h3>
+      <div id="ef-vgrid-container"></div>
+    </div>
+  `);
+
+  // Mount virtualized grid for detail
+  const vgridContainer = document.getElementById('ef-vgrid-container');
+  if (vgridContainer) {
+    const cols = efShowAll ? EF_COLUMNS : EF_KEY_COLUMNS;
+    mountEFVirtualGrid(vgridContainer, efRows, cols, /** @type {Record<string, string>} */ (EF_HEADERS));
+  }
+
+  // Button handlers
+  const recalcBtn = document.getElementById('ef-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      renderProjectEFEstimate(projectId);
+    });
+  }
+
+  const efToggleBtn = document.getElementById('ef-toggle-cols');
+  if (efToggleBtn) {
+    efToggleBtn.addEventListener('click', () => {
+      efShowAll = !efShowAll;
+      renderProjectEFEstimate(projectId);
     });
   }
 }
