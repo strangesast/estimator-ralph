@@ -65,6 +65,7 @@
 - CSV export pattern: deterministic output (sorted, fixed decimal), Blob URL download, audit event logging
 - Revenue pricing route: `#/project/{id}/revenue-budget` — proportional allocation, not markup; GP% is derived, not input
 - Overhead & profit route: `#/project/{id}/overhead-profit` — rates persisted in `overheadProfitRates` store
+- Dashboard route: `#/project/{id}/dashboard` — summary cards, category/scope charts, drilldown panels
 - DocumentFragment cannot be cast to HTMLElement — use append-to-parent pattern instead of returning fragments from builder functions
 
 ---
@@ -297,4 +298,16 @@
   - Contingency is optional, applied last: (direct + overhead + profit) × contingency_rate/100
   - `overheadProfitRates` store persists rates per project
   - Route: `#/project/{id}/overhead-profit` was already in regex and workflow stage templates — just needed switch case wiring
+---
+
+## 2026-03-18 - US-019
+- What was implemented: Project dashboard module — real-time cost summary at `#/project/{id}/dashboard` with summary cards (Material, Labor, Equipment, Subcontractor, Overhead, Profit, Grand Total), clickable drill-down to component line items with explanations, stacked bar chart for cost category breakdown with percentages, horizontal bar chart for scope-level cost distribution, estimate version display, recalculation status indicator (Up to Date / Needs Recalculation), warning banner for pending recalculations with link to recalculate, success banner when all stages complete, cached aggregation loading from IndexedDB with performance monitoring (<200ms target)
+- Files changed: src/dashboard.js (new), src/app.js (routing + import), src/workflow.js (dashboard stage code mapping), src/styles.css (db-* CSS classes)
+- **Learnings for future iterations:**
+  - Dashboard data loading uses `Promise.all()` for parallel IndexedDB reads — significantly faster than sequential
+  - Cached aggregation pattern: load data once into `cachedData`, re-render from cache for instant drilldown toggling
+  - Recalculation status checked via `needsRecalculation` flag on activeCalculation records, not via separate recalculation store
+  - Route `#/project/{id}/dashboard` added to both the simple route regex and the switch case in app.js
+  - `getActiveStageCode` maps dashboard → overview since dashboard is not a workflow stage
+  - Use `/** @type {Record<string, string>} */` on object literals used as lookup maps to avoid TS7053 index signature errors
 ---

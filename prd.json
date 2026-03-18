@@ -475,7 +475,7 @@
         "Typecheck passes"
       ],
       "priority": 19,
-      "passes": false,
+      "passes": true,
       "notes": "The estimator's primary landing page. It must feel instant and every number must be drillable. If the estimate has pending recalculations, show a banner: 'Some calculations have changed inputs and need to be recalculated. [Recalculate Now]'. If all stages are complete, show: 'All workflow stages complete. Ready for review.' The dashboard for a sample estimate should be fully populated on load \u2014 no configuration needed to see it work."
     },
     {
