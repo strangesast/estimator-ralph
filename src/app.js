@@ -15,6 +15,17 @@ import {
   COST_CODE_COLUMNS,
   COST_CODE_HEADERS,
 } from './cost-codes.js';
+import {
+  getMaterialCodes,
+  getMaterialCodeVersion,
+  createMaterialCode,
+  updateMaterialCode,
+  deleteMaterialCode,
+  importMaterialCodesFromCSV,
+  MATERIAL_CODE_COLUMNS,
+  MATERIAL_CODE_KEY_COLUMNS,
+  MATERIAL_CODE_HEADERS,
+} from './material-codes.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -252,16 +263,202 @@ function setupCostCodeListeners(codes) {
   });
 }
 
-function renderMaterialCodes() {
+/** Whether to show all 79 columns or just key columns in the material codes view. */
+let materialCodesShowAll = false;
+
+async function renderMaterialCodes() {
+  renderMain(`<h2 class="view-title">Material Codes</h2><div class="card"><p>Loading...</p></div>`);
+
+  const [codes, version] = await Promise.all([getMaterialCodes(), getMaterialCodeVersion()]);
+
+  const versionInfo = version
+    ? `<span class="version-badge">v${version.parentVersionId ? '...' : '1'} &mdash; ${escapeHtml(formatDate(version.timestamp))}</span>`
+    : '<span class="version-badge">No version</span>';
+
+  const tableColumns = materialCodesShowAll ? MATERIAL_CODE_COLUMNS : MATERIAL_CODE_KEY_COLUMNS;
+
+  let tableHtml = '';
+  if (codes.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No material codes loaded. Import from CSV to get started.</p></div>`;
+  } else {
+    const headerRow = tableColumns
+      .map((col) => `<th>${MATERIAL_CODE_HEADERS[col] || col}</th>`)
+      .join('') + '<th>Actions</th>';
+    const bodyRows = codes
+      .map(
+        (row) =>
+          '<tr>' +
+          tableColumns.map((col) => `<td>${escapeHtml(String(/** @type {Record<string, any>} */ (row)[col] ?? ''))}</td>`).join('') +
+          `<td class="action-cell">
+            <button class="btn btn-secondary btn-sm" data-action="mc-edit" data-id="${escapeHtml(row.id)}">Edit</button>
+            <button class="btn btn-danger btn-sm" data-action="mc-delete" data-id="${escapeHtml(row.id)}">Delete</button>
+          </td>` +
+          '</tr>'
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
+  const toggleLabel = materialCodesShowAll ? 'Show Key Columns' : 'Show All 79 Columns';
+
   renderMain(`
-    <h2 class="view-title">Material Codes</h2>
+    <div class="view-header">
+      <h2 class="view-title">Material Codes</h2>
+      ${versionInfo}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-add-material-code">Add Material Code</button>
+      <button class="btn btn-secondary" id="btn-import-mc-csv">Import CSV</button>
+      <input type="file" id="mc-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-secondary" id="btn-toggle-mc-columns">${toggleLabel}</button>
+      <span class="record-count">${codes.length} records</span>
+    </div>
     <div class="card">
-      <div class="empty-state">
-        <p>No material codes loaded. Import from CSV to get started.</p>
-        <button class="btn btn-primary" style="margin-top: var(--spacing-md)">Import CSV</button>
+      ${tableHtml}
+    </div>
+    <div id="material-code-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3 id="mc-modal-title">Add Material Code</h3>
+        <form id="material-code-form">
+          <input type="hidden" id="mc-id" value="">
+          ${MATERIAL_CODE_KEY_COLUMNS.filter((c) => c !== 'status').map(
+            (col) => `
+            <div class="form-group">
+              <label class="form-label" for="mc-${col}">${MATERIAL_CODE_HEADERS[col] || col}</label>
+              <input class="form-input" type="text" id="mc-${col}" name="${col}">
+            </div>`
+          ).join('')}
+          <details class="form-details">
+            <summary class="form-details-summary">Additional Fields</summary>
+            ${MATERIAL_CODE_COLUMNS.filter((c) => !MATERIAL_CODE_KEY_COLUMNS.includes(c) && c !== 'status').map(
+              (col) => `
+              <div class="form-group">
+                <label class="form-label" for="mc-${col}">${MATERIAL_CODE_HEADERS[col] || col}</label>
+                <input class="form-input" type="text" id="mc-${col}" name="${col}">
+              </div>`
+            ).join('')}
+          </details>
+          <div class="form-group">
+            <label class="form-label" for="mc-status">Status</label>
+            <input class="form-input" type="text" id="mc-status" name="status" value="active">
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-mc-modal">Cancel</button>
+          </div>
+        </form>
       </div>
     </div>
   `);
+
+  setupMaterialCodeListeners(codes);
+}
+
+/**
+ * Set up event listeners for the material codes view.
+ * @param {Record<string, any>[]} codes
+ */
+function setupMaterialCodeListeners(codes) {
+  const addBtn = document.getElementById('btn-add-material-code');
+  const importBtn = document.getElementById('btn-import-mc-csv');
+  const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById('mc-csv-file-input'));
+  const toggleBtn = document.getElementById('btn-toggle-mc-columns');
+  const modal = document.getElementById('material-code-modal');
+  const form = /** @type {HTMLFormElement|null} */ (document.getElementById('material-code-form'));
+  const cancelBtn = document.getElementById('btn-cancel-mc-modal');
+  const modalTitle = document.getElementById('mc-modal-title');
+  const idField = /** @type {HTMLInputElement|null} */ (document.getElementById('mc-id'));
+
+  if (addBtn && modal && modalTitle && idField) {
+    addBtn.addEventListener('click', () => {
+      modalTitle.textContent = 'Add Material Code';
+      idField.value = '';
+      if (form) form.reset();
+      // Restore default status value after reset
+      const statusInput = /** @type {HTMLInputElement|null} */ (document.getElementById('mc-status'));
+      if (statusInput) statusInput.value = 'active';
+      modal.style.display = 'flex';
+    });
+  }
+
+  if (cancelBtn && modal) {
+    cancelBtn.addEventListener('click', () => {
+      modal.style.display = 'none';
+    });
+    const backdrop = modal.querySelector('.modal-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        modal.style.display = 'none';
+      });
+    }
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      materialCodesShowAll = !materialCodesShowAll;
+      renderMaterialCodes();
+    });
+  }
+
+  if (importBtn && fileInput) {
+    importBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      await importMaterialCodesFromCSV(text, 'user');
+      renderMaterialCodes();
+    });
+  }
+
+  if (form && modal && idField) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(form);
+      /** @type {Record<string, any>} */
+      const data = {};
+      for (const col of MATERIAL_CODE_COLUMNS) {
+        data[col] = /** @type {string} */ (formData.get(col)) || '';
+      }
+
+      if (idField.value) {
+        await updateMaterialCode(idField.value, data, 'user');
+      } else {
+        await createMaterialCode(/** @type {any} */ (data), 'user');
+      }
+      modal.style.display = 'none';
+      renderMaterialCodes();
+    });
+  }
+
+  // Edit and delete buttons
+  document.querySelectorAll('[data-action="mc-edit"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      const code = codes.find((c) => c.id === id);
+      if (!code || !modal || !modalTitle || !idField) return;
+      modalTitle.textContent = 'Edit Material Code';
+      idField.value = id || '';
+      for (const col of MATERIAL_CODE_COLUMNS) {
+        const input = /** @type {HTMLInputElement|null} */ (document.getElementById(`mc-${col}`));
+        if (input) input.value = /** @type {Record<string, any>} */ (code)[col] || '';
+      }
+      modal.style.display = 'flex';
+    });
+  });
+
+  document.querySelectorAll('[data-action="mc-delete"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      const code = codes.find((c) => c.id === id);
+      if (code && confirm(`Delete material code ${code.code}?`)) {
+        await deleteMaterialCode(id, 'user');
+        renderMaterialCodes();
+      }
+    });
+  });
 }
 
 function renderWageCalculator() {

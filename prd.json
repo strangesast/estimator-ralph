@@ -1,0 +1,646 @@
+{
+  "project": "ExcelEstimates",
+  "branchName": "ralph/estimate-app",
+  "description": "Construction Estimate Web Application — replace Excel-based estimating workflow with a self-contained browser app (HTML/JS/CSS, IndexedDB, no server)",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "App scaffolding and project structure",
+      "description": "As a developer, I need the basic app structure so that all future stories have a foundation to build on.",
+      "acceptanceCriteria": [
+        "Create index.html with basic SPA shell (header, nav sidebar, main content area)",
+        "Set up CSS with a minimal, clean design system (variables for colors, spacing, typography)",
+        "Create a module structure: src/db.js (IndexedDB), src/engine.js (calc engine), src/ui.js (UI helpers), src/app.js (main entry)",
+        "Nav sidebar has placeholder links for: Projects, Cost Codes, Material Codes, Wage Calculator",
+        "Main content area uses a simple router (hash-based) to swap views",
+        "App loads and renders in the browser with no build step required (ES modules)",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "This is a greenfield project. Use vanilla JS with ES modules, no framework. The app must work as static files with no server."
+    },
+    {
+      "id": "US-002",
+      "title": "IndexedDB data layer with versioning primitives",
+      "description": "As a developer, I need a generic IndexedDB data layer so that all app data persists across browser sessions with immutable versioning.",
+      "acceptanceCriteria": [
+        "Create db.js module with: openDatabase(), getStore(storeName), putRecord(), getRecord(), getAllRecords(), deleteRecord()",
+        "Database named 'excel-estimates' with object stores: projects, catalogs, catalog_versions, estimates, estimate_versions, audit_log",
+        "Each record has: id (auto-generated UUID), createdAt, updatedAt fields",
+        "Catalog versioning helper: createCatalogVersion(catalogType, data, author, changeSummary) creates an immutable snapshot with versionId, timestamp, author, parentVersionId",
+        "getCatalogVersion(catalogType, versionId) retrieves a specific version",
+        "getLatestCatalogVersion(catalogType) retrieves the most recent version",
+        "Audit log helper: logAuditEvent(action, entityType, entityId, versionId, userId, diff) appends to audit_log store",
+        "All functions return Promises",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "This is the foundation for all data persistence. Keep it simple — just thin wrappers around IndexedDB with versioning concepts."
+    },
+    {
+      "id": "US-003",
+      "title": "Cost code catalog — data model and CRUD",
+      "description": "As an advanced estimator, I need to manage cost codes so that all estimates use consistent accounting codes.",
+      "acceptanceCriteria": [
+        "Cost code schema: code (e.g. '010-680'), description, division, and associated attributes matching the 12 columns from the Excel 'Cost Codes' sheet",
+        "CRUD operations: createCostCode(), updateCostCode(), deleteCostCode(), getCostCodes(), getCostCodeByCode()",
+        "Every mutation creates a new catalog version (immutable snapshot) via the db.js versioning helpers",
+        "CSV import function: importCostCodesFromCSV(csvString) parses and loads cost codes, creating a new catalog version",
+        "CSV import handles quoted fields and commas in values",
+        "UI view at #/cost-codes: table listing all cost codes with add/edit/delete buttons",
+        "UI shows current catalog version number and timestamp",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "294 rows × 12 columns in the reference data. CSV import is critical for seeding from sample data."
+    },
+    {
+      "id": "US-004",
+      "title": "Material cost code catalog — data model and CRUD",
+      "description": "As an advanced estimator, I need to manage material cost codes so that material pricing and specifications are centralized.",
+      "acceptanceCriteria": [
+        "Material cost code schema matching the 79 columns from the Excel 'Material Cost Codes' sheet: product specs, unit costs, purchase units, supplier info",
+        "CRUD operations: createMaterialCode(), updateMaterialCode(), deleteMaterialCode(), getMaterialCodes(), getMaterialCodeByCode()",
+        "Every mutation creates a new catalog version (immutable snapshot)",
+        "CSV import function: importMaterialCodesFromCSV(csvString) parses and loads material codes",
+        "UI view at #/material-codes: table listing material codes with add/edit/delete buttons",
+        "Table shows key columns by default (code, description, unit cost, purchase unit); full 79 columns expandable",
+        "UI shows current catalog version number and timestamp",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "110 rows × 79 columns. Most columns are product specification details — show key columns by default."
+    },
+    {
+      "id": "US-005",
+      "title": "Wage calculator catalog — data model and CRUD",
+      "description": "As an advanced estimator, I need to configure wage rates and burden calculations so labor costs are accurately computed.",
+      "acceptanceCriteria": [
+        "Wage table schema matching the 26 columns from the Excel 'Wage Calculator' sheet: base rates, burden components, burdened rates",
+        "CRUD operations for wage entries",
+        "Every mutation creates a new catalog version (immutable snapshot)",
+        "CSV import function: importWageDataFromCSV(csvString)",
+        "UI view at #/wage-calculator: table listing wage entries with add/edit/delete",
+        "Calculation logic: burdened rate = base rate + sum of burden components (replicate the 469 formulas from the Excel sheet)",
+        "User can see how a final burdened rate is derived from base rate + burden components",
+        "UI shows current catalog version number and timestamp",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": "220 rows × 26 columns with 469 formulas and 321 cross-sheet references. Focus on the wage calculation formulas."
+    },
+    {
+      "id": "US-006",
+      "title": "Project creation and project list",
+      "description": "As an estimator, I want to create a new estimate project so I can begin configuring a job.",
+      "acceptanceCriteria": [
+        "UI view at #/projects: list of all projects with name, bid date, estimator, and status",
+        "Create new project button opens a form with: project name, company, bid date, estimator name",
+        "Project is assigned a unique immutable ID and initial version (v1)",
+        "Project creation records: creating user, timestamp, and current catalog version references (cost codes, material codes, wage table)",
+        "Project creation logs an audit event",
+        "New project appears in the project list and can be opened",
+        "Clicking a project navigates to #/project/{id} showing a project summary view",
+        "All project data persists in IndexedDB",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": "Maps to the 'Project Summary' and 'Selection Sheet' Excel sheets."
+    },
+    {
+      "id": "US-007",
+      "title": "Scopes and alternates configuration",
+      "description": "As an estimator, I want to define scopes and alternates for a project so I can structure the estimate by trade/area.",
+      "acceptanceCriteria": [
+        "Scope entry schema: scope code, description, area designations (1-3), inclusion/exclusion flags, matching the 55 columns from 'Scopes Alternates' sheet",
+        "CRUD operations for scope entries within a project",
+        "UI at #/project/{id}/scopes: table of scope entries with add/edit/delete",
+        "Scopes are stored as part of the project/estimate data in IndexedDB",
+        "Scopes drive which items appear in downstream calculations",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": "200 rows × 55 columns, 726 formulas including 600 cross-sheet references."
+    },
+    {
+      "id": "US-008",
+      "title": "CSV import — item cost data",
+      "description": "As an estimator, I want to import takeoff data from an item-cost CSV file so I don't have to manually enter every line item.",
+      "acceptanceCriteria": [
+        "Upload button on project view to import item-cost CSV",
+        "Parse CSV with columns: Scope, Area Designation 1-3, Accounting Code, Item Name, Cost Type, Unit Cost, Takeoff Quantity, Purchase Unit, Extended Cost, Measured Quantity, Takeoff Unit, Plan Name, Item Description, Takeoff Name",
+        "Handle up to 2000 rows × 16 columns",
+        "Handle all unit types: SF, HR, EA, LF, CY, ROLL, GALLON, BUCKET, TN, BAG, SAUSAGE, PCS, CASE, LS, BDFT",
+        "Validate data on import and display warnings for issues (missing required fields, invalid units, non-numeric costs)",
+        "Import logs an audit event with: timestamp, user, source filename, row count, validation warnings",
+        "Imported data stored as immutable snapshot within the estimate version",
+        "Imported data displays in a table on the project view",
+        "Typecheck passes"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": "Largest project (Pinnacle Springs Village) has 114K rows. Must handle quoted fields, commas in values."
+    },
+    {
+      "id": "US-009",
+      "title": "CSV import — Construct Connect export",
+      "description": "As an estimator, I want to import Construct Connect takeoff exports so that measured quantities flow into the estimate.",
+      "acceptanceCriteria": [
+        "Upload button on project view to import Construct Connect CSV",
+        "Parse CSV with columns: No., Notes, Bid Area Tier 1, [Bid Area Tier 2], Takeoff Item, Result, UOM, Bid Total, Subtotal",
+        "Handle both 1-tier and 2-tier bid area structures (detect optional Bid Area Tier 2 column)",
+        "Import logs an audit event with: timestamp, user, source filename, row count, validation warnings",
+        "Imported data stored as immutable snapshot within the estimate version",
+        "Imported data displays in a table on the project view",
+        "Data feeds into downstream calculations (Floor Quantity Calc)",
+        "Typecheck passes"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": "Largest project has 32K rows of construct-connect data."
+    },
+    {
+      "id": "US-010",
+      "title": "Calculation engine — dependency graph core",
+      "description": "As a developer, I need a dependency graph calculation engine so that formulas evaluate correctly with cross-sheet references and incremental recalculation.",
+      "acceptanceCriteria": [
+        "Create engine.js module with a dependency graph implementation",
+        "Nodes represent computed values (cells/fields); edges represent dependencies",
+        "Support formula types: arithmetic (+, -, *, /), INDEX/MATCH lookups, XLOOKUP with concatenated keys, SUMIFS aggregation, IFS conditional routing, FILTER/SORT/UNIQUE dynamic arrays, SEQUENCE row generation, text parsing (RIGHT, LEN, SEARCH), geometric formulas (PI, volume)",
+        "Engine is a pure function: compute(inputs, catalogSnapshots) → outputs with no side effects or ambient state",
+        "Incremental recalculation: editing one input recalculates only the affected subgraph",
+        "Multi-layer caching: catalog lookup cache (keyed by catalogType+versionId+lookupKey), subgraph result cache (keyed by input hash)",
+        "Consistent rounding strategy matching Excel behavior",
+        "Typecheck passes"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": "This is the core calculation engine. Must be deterministic — same inputs always produce identical outputs. Performance target: single cell ~1s, full recalc ~4s."
+    },
+    {
+      "id": "US-011",
+      "title": "Item cost with setup — automated transformation",
+      "description": "As an estimator, I want imported CSV data automatically transformed into the working cost format so that downstream calculations have structured input.",
+      "acceptanceCriteria": [
+        "Implement the 'Item Cost with Setup' sheet logic: 2015 rows × 30 columns",
+        "Maps Item Cost CSV columns via INDEX/MATCH patterns (99% of 4,244 formulas are cross-sheet references)",
+        "Transformation runs automatically when Item Cost CSV data changes",
+        "Results are cached; re-transformation only occurs for rows whose inputs changed",
+        "User can view which source field produced which working field",
+        "Transformation output stored in the estimate data and accessible to downstream sheets",
+        "Typecheck passes"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": "This is primarily a mapping/transformation layer from raw CSV to structured working data."
+    },
+    {
+      "id": "US-012",
+      "title": "Material cost entry — data model and grid UI",
+      "description": "As an estimator, I want to enter and review material costs in a grid so that material pricing is complete.",
+      "acceptanceCriteria": [
+        "Data model for Material Cost Entry: 2004 rows × 129 columns matching the Excel sheet",
+        "UI at #/project/{id}/material-costs: virtualized data grid showing rows and columns",
+        "Grid shows only key columns by default (scope, item, cost type, unit cost, quantity, extended cost); additional columns accessible via column picker",
+        "Grid supports scrolling through large datasets without UI freezing (virtualized rendering — only render visible rows)",
+        "Cells are editable for user-input fields; calculated cells are read-only and visually distinct",
+        "Lookup-based fields auto-populate from catalogs (cost codes, material cost codes) when a code is entered",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": "The largest grid in the app. Virtualization is critical for performance."
+    },
+    {
+      "id": "US-013",
+      "title": "Material cost entry — formula evaluation",
+      "description": "As an estimator, I want material cost entry formulas to evaluate correctly so that costs are calculated accurately.",
+      "acceptanceCriteria": [
+        "Implement the 36,644 formulas from the Material Cost Entry sheet using the calculation engine",
+        "Cross-sheet references to Cost Codes, Consolidated L&M Quantity, and Item Cost with Setup resolve correctly",
+        "Catalog lookups are cached per catalog version",
+        "Changing a cell re-evaluates only its dependency subgraph, not the entire grid",
+        "Single-cell edits reflect in dependent values within ~1s",
+        "Full grid recalculation completes within ~4s",
+        "Typecheck passes"
+      ],
+      "priority": 13,
+      "passes": false,
+      "notes": "8,135 cross-sheet references. This is the most formula-dense sheet."
+    },
+    {
+      "id": "US-014",
+      "title": "Floor estimating calculations",
+      "description": "As an estimator, I want to define floor-specific parameters so that geometric calculations produce correct quantities.",
+      "acceptanceCriteria": [
+        "Implement 'Floor Estimating' sheet: 252 rows × 22 columns, 106 formulas",
+        "Geometric calculations including cylinder volume: (PI()*((D/12/2)^2)*H)/27",
+        "45 cross-sheet references resolve correctly",
+        "UI at #/project/{id}/floor-estimating: table for entering floor dimensions (heights, pour depths, areas)",
+        "User can see how dimensions produce volumes/areas",
+        "Only shown for projects that need floor-level breakdown",
+        "Typecheck passes"
+      ],
+      "priority": 14,
+      "passes": false,
+      "notes": "Relatively small sheet. Only needed for large multi-building projects."
+    },
+    {
+      "id": "US-015",
+      "title": "Floor quantity calculation",
+      "description": "As an estimator working on multi-story projects, I want floor-level quantity calculations so that per-floor material and labor needs are computed.",
+      "acceptanceCriteria": [
+        "Implement 'Floor Quantity Calc' sheet: up to 96,001 rows × 50 columns, 104,470 formulas",
+        "90% cross-sheet references to Cost Codes, Scopes Alternates, Floor Estimating, and Construct Connect Export",
+        "Text parsing formulas (RIGHT/LEN/SEARCH) correctly extract item codes",
+        "Computation runs in a Web Worker to avoid blocking the UI",
+        "Results are cached by input hash; unchanged floors are not recomputed",
+        "Full 96K-row recalculation completes within ~4s; incremental updates within ~1s",
+        "Only present for projects that need floor-level breakdown",
+        "Typecheck passes"
+      ],
+      "priority": 15,
+      "passes": false,
+      "notes": "The largest sheet by far. Web Worker is mandatory. This is the biggest performance challenge."
+    },
+    {
+      "id": "US-016",
+      "title": "Consolidated labor and material quantities",
+      "description": "As an estimator, I want labor and material quantities consolidated so I can see totals by category.",
+      "acceptanceCriteria": [
+        "Implement 'Consolidated L&M Quantity' sheet: 100 rows × 9 columns, 595 formulas, 496 cross-refs",
+        "Aggregates from Material Cost Entry and Item Cost with Setup",
+        "Output feeds into Labor & Material Cost and Cost for Revenue Budget",
+        "UI at #/project/{id}/consolidated-lm: table showing consolidated quantities",
+        "Typecheck passes"
+      ],
+      "priority": 16,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-017",
+      "title": "Labor and material cost summary",
+      "description": "As an estimator, I want a department-level cost summary splitting labor and material so I can review costs by category.",
+      "acceptanceCriteria": [
+        "Implement 'Labor & Material Cost' sheet: 391 rows × 78 columns, 595 formulas, all cross-refs",
+        "IFS-based routing: different calculation paths for LABOR vs Material cost types",
+        "SUMIFS for labor aggregation and XLOOKUP for material lookups",
+        "UI at #/project/{id}/labor-material-cost: table showing cost breakdown",
+        "Typecheck passes"
+      ],
+      "priority": 17,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-018",
+      "title": "Equipment, travel, and other costs",
+      "description": "As an estimator, I want to enter equipment, travel, and miscellaneous costs so the estimate is complete.",
+      "acceptanceCriteria": [
+        "Implement 'Equip & Travel' sheet: 273 rows × 294 columns, 546 formulas, 451 cross-refs",
+        "Implement 'All Other Cost' sheet: 38 rows × 8 columns, 99 formulas, 75 cross-refs",
+        "Pulls configuration from Selection Sheet and Project Summary",
+        "Both feed into overall cost accumulation",
+        "UI at #/project/{id}/other-costs: combined view for equipment, travel, and miscellaneous costs",
+        "Typecheck passes"
+      ],
+      "priority": 18,
+      "passes": false,
+      "notes": "Combined two smaller sheets into one story."
+    },
+    {
+      "id": "US-019",
+      "title": "Cost budget accumulation",
+      "description": "As an estimator, I want costs accumulated into budget views so I can see the complete cost picture.",
+      "acceptanceCriteria": [
+        "Implement 'Cost Budget Accumulation': 513 rows × 9 columns, 3,674 formulas, 2,491 cross-refs",
+        "Implement 'Cost Budget': 113 rows × 8 columns — final cost summary using SORT/FILTER dynamic arrays",
+        "Auto-calculates from department-level inputs (L&M Cost, Equipment, Other Costs)",
+        "Results are cached; only recomputed when upstream data changes",
+        "UI at #/project/{id}/cost-budget: table showing accumulated costs",
+        "Typecheck passes"
+      ],
+      "priority": 19,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-020",
+      "title": "Revenue budget calculation",
+      "description": "As an estimator, I want revenue budgets calculated so I can see the revenue picture alongside costs.",
+      "acceptanceCriteria": [
+        "Implement 'Cost for Revenue Budget': 2000 rows × 12 columns, 4,034 formulas (99% cross-refs using XLOOKUP + FILTER + SEQUENCE)",
+        "Implement 'Revenue Budget Accumulation': 99 rows × 12 columns, 125 formulas, 100 cross-refs",
+        "Implement 'Revenue Budget': 100 rows × 7 columns — high-level revenue summary",
+        "All auto-calculate from upstream data",
+        "Summary-level figures update within ~1s of upstream changes",
+        "UI at #/project/{id}/revenue-budget: table showing revenue budget",
+        "Typecheck passes"
+      ],
+      "priority": 20,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-021",
+      "title": "DR estimate calculation",
+      "description": "As an estimator, I want the design-right estimate calculated automatically from upstream data.",
+      "acceptanceCriteria": [
+        "Implement 'DR Estimate': 303 rows × 52 columns, 92 formulas",
+        "Auto-calculates from Material Cost Entry, scopes, and wages",
+        "UI at #/project/{id}/dr-estimate: table showing design-right estimate",
+        "Typecheck passes"
+      ],
+      "priority": 21,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-022",
+      "title": "FP estimate calculation",
+      "description": "As an estimator, I want the final proposal estimate calculated automatically.",
+      "acceptanceCriteria": [
+        "Implement 'FP Estimate': 604 rows × 64 columns, 225 formulas (62 cross-sheet refs)",
+        "Auto-calculates from upstream data",
+        "UI at #/project/{id}/fp-estimate: table showing final proposal estimate",
+        "Typecheck passes"
+      ],
+      "priority": 22,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-023",
+      "title": "EF estimate calculation",
+      "description": "As an estimator, I want the detailed final estimate calculated automatically.",
+      "acceptanceCriteria": [
+        "Implement 'EF Estimate': 2426 rows × 150 columns, 537 formulas (128 cross-sheet refs)",
+        "Auto-calculates from upstream data",
+        "UI at #/project/{id}/ef-estimate: virtualized table showing detailed final estimate",
+        "Typecheck passes"
+      ],
+      "priority": 23,
+      "passes": false,
+      "notes": "Largest estimate sheet — needs virtualized rendering."
+    },
+    {
+      "id": "US-024",
+      "title": "Proposal generation",
+      "description": "As an estimator, I want to generate a client-facing proposal from the estimate data.",
+      "acceptanceCriteria": [
+        "Implement 'Proposal' sheet: 199 rows × 85 columns, 138 formulas, 84 cross-refs",
+        "Pulls from all upstream cost data",
+        "UI at #/project/{id}/proposal: formatted proposal view",
+        "Proposal is printable (print-friendly CSS)",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 24,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-025",
+      "title": "Change order management",
+      "description": "As an estimator, I want to create change orders against an existing estimate so that scope changes are tracked.",
+      "acceptanceCriteria": [
+        "Implement 'Change Order or Budget': 249 rows × 105 columns, 13 formulas, 11 cross-refs",
+        "Implement 'CO Cost Budget': 113 rows × 8 columns, 896 formulas (all cross-refs)",
+        "Change orders reference the base estimate and show deltas",
+        "UI at #/project/{id}/change-orders: list and detail views for change orders",
+        "Typecheck passes"
+      ],
+      "priority": 25,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-026",
+      "title": "Task tracking",
+      "description": "As an estimator, I want to track tasks associated with the estimate so I know what work remains.",
+      "acceptanceCriteria": [
+        "Implement 'Tasks' sheet: 100 rows × 9 columns, 503 formulas, 493 cross-refs",
+        "Tasks linked to project data",
+        "UI at #/project/{id}/tasks: task list with status tracking",
+        "Typecheck passes"
+      ],
+      "priority": 26,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-027",
+      "title": "Calculation transparency — drill-down UI",
+      "description": "As an estimator, I want to click any calculated value and see how it was derived so I understand the impact of my selections.",
+      "acceptanceCriteria": [
+        "Clicking any computed cell opens a panel showing: the formula, its input values, and which sheet/field each input came from",
+        "Multi-level drill-down: click an input value to see how it was calculated",
+        "Summary level: 'Material cost = Unit Cost × Quantity = $2.50 × 1,200 SF = $3,000'",
+        "Detail level: shows the full formula chain back to user-entered values",
+        "Visually distinguishes user-entered values (green) from calculated values (blue) from catalog lookups (gray)",
+        "Works across all calculation sheets (Material Cost Entry, estimates, budgets)",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 27,
+      "passes": false,
+      "notes": "Depends on the calculation engine storing formula metadata per cell."
+    },
+    {
+      "id": "US-028",
+      "title": "Export — item cost CSV format",
+      "description": "As an estimator, I want to export estimate data in the item-cost CSV format for use in other systems.",
+      "acceptanceCriteria": [
+        "Export button on project view generates CSV download",
+        "CSV columns: Scope, Area Designation 1-3, Accounting Code, Item Name, Cost Type, Unit Cost, Takeoff Quantity, Purchase Unit, Extended Cost, Measured Quantity, Takeoff Unit, Plan Name, Item Description, Takeoff Name",
+        "Exporting the same estimate version twice produces byte-identical CSV output (determinism)",
+        "Export logs an audit event with: timestamp, user, format, and content hash",
+        "Typecheck passes"
+      ],
+      "priority": 28,
+      "passes": false,
+      "notes": "Output must be line-for-line identical to the sample CSVs for validation."
+    },
+    {
+      "id": "US-029",
+      "title": "Export — Construct Connect format",
+      "description": "As an estimator, I want to export in Construct Connect format for downstream systems.",
+      "acceptanceCriteria": [
+        "Export button generates Construct Connect CSV download",
+        "CSV columns: No., Notes, Bid Area Tier 1, [Bid Area Tier 2], Takeoff Item, Result, UOM, Bid Total, Subtotal",
+        "Handles both 1-tier and 2-tier structures based on project complexity",
+        "Exporting the same estimate version twice produces byte-identical CSV output (determinism)",
+        "Export logs an audit event with: timestamp, user, format, and content hash",
+        "Typecheck passes"
+      ],
+      "priority": 29,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-030",
+      "title": "Dashboard with real-time updates",
+      "description": "As an estimator, I want a project dashboard showing key figures so I can quickly assess the estimate status.",
+      "acceptanceCriteria": [
+        "UI at #/project/{id}/dashboard: shows total material cost, total labor cost, total other costs, grand total, margin",
+        "Corresponds to Cost Budget and Revenue Budget summary sheets",
+        "Dashboard figures refresh within ~1s of any input change",
+        "Click any summary figure to drill down into its components (uses drill-down UI)",
+        "Dashboard renders from cached data in under 200ms",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 30,
+      "passes": false,
+      "notes": "This is the main landing page when opening a project."
+    },
+    {
+      "id": "US-031",
+      "title": "Estimate versioning",
+      "description": "As an estimator, I want to create and manage multiple versions of the same estimate so I can track how the bid evolves.",
+      "acceptanceCriteria": [
+        "An estimate can have multiple named versions (e.g., 'original bid', 'rebid 2-17-2025', 'VE option A')",
+        "Each version is an immutable snapshot of: all user-entered data, catalog version references, imported CSV data, computed outputs",
+        "Creating a new version captures all current state as immutable snapshot",
+        "Previous versions are never modified",
+        "UI shows version list with: version name, author, timestamp, change summary",
+        "User can open any historical version in read-only mode",
+        "The 'working' version is explicitly marked; edits only apply to working version",
+        "Typecheck passes"
+      ],
+      "priority": 31,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-032",
+      "title": "Deterministic recomputation",
+      "description": "As an estimator, I want to recompute any historical estimate version and get byte-identical output.",
+      "acceptanceCriteria": [
+        "Every version snapshot stores the exact catalog version IDs it was computed against",
+        "A 'Recompute' button re-runs the full calculation chain using pinned catalog versions and stored inputs",
+        "Recomputation produces byte-identical output to the original (same values, row order, precision)",
+        "If output differs, the system flags every differing cell with old vs new value",
+        "The calculation engine uses no ambient/global state, randomness, or time-dependent values",
+        "Recomputation works regardless of current catalog state (uses pinned historical versions)",
+        "Typecheck passes"
+      ],
+      "priority": 32,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-033",
+      "title": "Estimate diff and change identification",
+      "description": "As an estimator, I want to compare any two versions of an estimate to see exactly what changed.",
+      "acceptanceCriteria": [
+        "User can select any two versions and generate a diff",
+        "Diff shows three levels: (1) input changes, (2) catalog changes between pinned versions, (3) output changes",
+        "For each output change, traces the cause to the specific input or catalog change that drove it",
+        "Summary view: count of changes by category, total dollar impact",
+        "Detail view: line-by-line differences",
+        "Diff can be exported as CSV",
+        "Typecheck passes"
+      ],
+      "priority": 33,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-034",
+      "title": "Audit trail system",
+      "description": "As an estimator, I want a complete audit trail of every change so I can answer who changed what, when.",
+      "acceptanceCriteria": [
+        "Every mutation (create, edit, delete, import, recompute) records an audit event",
+        "Each event stores: timestamp, user identity, action type, entity affected, structured change description",
+        "Audit trail is append-only — events cannot be modified or deleted",
+        "UI at #/audit-log: view audit trail filterable by date range, user, action type, entity",
+        "Can view audit trail scoped to: a specific estimate, a specific catalog, or entire system",
+        "Full audit trail for any estimate retrievable in under 2 seconds",
+        "Typecheck passes"
+      ],
+      "priority": 34,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-035",
+      "title": "Catalog version pinning and upgrade",
+      "description": "As an estimator, I want to control which catalog versions an estimate uses and preview the impact of upgrades.",
+      "acceptanceCriteria": [
+        "Each estimate version shows which catalog versions it is pinned to",
+        "UI indicates whether newer catalog versions are available",
+        "'Preview upgrade' recomputes with newer catalog versions and shows the diff without committing",
+        "'Apply upgrade' creates a new estimate version with updated catalog pins and recomputed outputs",
+        "User can selectively upgrade individual catalogs (e.g., update wages but keep material codes)",
+        "An estimate computed months ago can still be recomputed against its pinned catalog versions",
+        "Typecheck passes"
+      ],
+      "priority": 35,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-036",
+      "title": "Pre-seed sample data and validation mode",
+      "description": "As a developer/tester, I want the app pre-seeded with sample data so I can validate calculations match the Excel originals.",
+      "acceptanceCriteria": [
+        "All 17 sample projects can be loaded from their CSV exports in the example-estimates directory",
+        "Catalog data (cost codes, material codes, wage tables) pre-seeded from the Excel reference sheets",
+        "App produces identical output values to the Excel workbooks for every sample project",
+        "A validation mode compares app output against expected CSV output and flags discrepancies",
+        "Validation includes determinism check: each sample is computed twice and outputs compared byte-for-byte",
+        "Typecheck passes"
+      ],
+      "priority": 36,
+      "passes": false,
+      "notes": "The 17 sample estimates are in the example-estimates/ directory."
+    },
+    {
+      "id": "US-037",
+      "title": "Estimate templates and cloning",
+      "description": "As an estimator, I want to start a new estimate from a template or clone so similar jobs don't require rebuilding from scratch.",
+      "acceptanceCriteria": [
+        "User can create a template from any finalized estimate: captures scope structure, material line items, cost code selections, equipment/travel defaults, catalog version pins",
+        "Templates are named, described, and tagged by job type",
+        "New project creation offers three starting points: blank, from template, clone from existing",
+        "'From template' pre-populates all template fields; estimator adjusts quantities and job-specific details",
+        "'Clone from existing' copies all data from a specific estimate version into a new project",
+        "Template and clone operations complete in under 2 seconds",
+        "All pre-populated values remain fully editable",
+        "Typecheck passes"
+      ],
+      "priority": 37,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-038",
+      "title": "Division and scope extensibility — configurer role",
+      "description": "As a configurer, I want to define new divisions, scope types, and cost categories so the system supports future trades without code changes.",
+      "acceptanceCriteria": [
+        "Divisions are data-driven entries: each has code, name, description, associated cost code ranges",
+        "New divisions can be created, edited, and retired without code changes",
+        "Scope types are user-definable with custom fields, area designation patterns, inclusion/exclusion logic",
+        "Cost categories (Material, Labor, Production Quantity, and custom) are data-driven with name, aggregation rule, display order",
+        "The calculation engine supports user-defined formulas/rules for new scope types",
+        "All configurer changes are versioned with audit trail",
+        "Changes propagate correctly through the calculation chain",
+        "Existing estimates are not affected unless explicitly upgraded",
+        "Typecheck passes"
+      ],
+      "priority": 38,
+      "passes": false,
+      "notes": "This is the most advanced extensibility feature. Divisions, scopes, and cost categories must not be hard-coded."
+    }
+  ]
+}

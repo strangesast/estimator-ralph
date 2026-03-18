@@ -1,0 +1,57 @@
+## Codebase Patterns
+- Vanilla JS with ES modules, no build step — served as static files
+- TypeScript used only for type checking via `npx tsc --noEmit --project jsconfig.json`
+- Use `Record<string, any>` in JSDoc instead of `object` to avoid TS strict mode errors
+- Hash-based routing: views at `#/route-name`, parsed in `src/app.js`
+- Module structure: `src/db.js` (IndexedDB), `src/engine.js` (calc), `src/ui.js` (helpers), `src/app.js` (main/router)
+- IndexedDB database name: `excel-estimates`, stores: projects, catalogs, catalog_versions, estimates, estimate_versions, audit_log
+- CSS design system uses custom properties in `:root` (see `src/styles.css`)
+- Catalog CRUD pattern: store full item array as catalog version data via `createCatalogVersion()`, read via `getLatestCatalogVersion()`
+- Use `/** @type {Record<string, any>} */ (obj)[col]` to dynamically index typed objects (avoids TS7053)
+- Reusable `parseCSV()` in `src/cost-codes.js` handles quoted fields — import it in other catalog modules
+- Each catalog module exports: COLUMNS array, KEY_COLUMNS array (for default view), HEADERS map, CRUD functions, CSV import, version getter
+- Use `<details>` HTML element for expandable form sections (e.g., additional fields in modal forms)
+- Column toggle pattern: module-level boolean flag + re-render to switch between key/full column views
+
+---
+
+## 2026-03-18 - US-001
+- What was implemented: App scaffolding with SPA shell (index.html), CSS design system, module structure (db.js, engine.js, ui.js, app.js), hash-based router, nav sidebar with links to Projects, Cost Codes, Material Codes, Wage Calculator, Audit Log
+- Files changed: index.html, src/styles.css, src/app.js, src/db.js, src/engine.js, src/ui.js, jsconfig.json, package.json, .gitignore
+- **Learnings for future iterations:**
+  - jsconfig.json with `checkJs: true` and `strict: true` enables type checking on vanilla JS
+  - Use `Record<string, any>` instead of `object` in JSDoc to satisfy strict TS checking
+  - IndexedDB wrapper in db.js already has full CRUD + catalog versioning + audit log helpers ready for use
+  - No build step — just open index.html or serve with any static file server
+---
+
+## 2026-03-18 - US-002
+- What was implemented: Exported the `getStore()` function to complete the public API. All other db.js functionality (CRUD, catalog versioning, audit logging) was already implemented during US-001 scaffolding.
+- Files changed: src/db.js
+- **Learnings for future iterations:**
+  - The db.js module was substantially complete from US-001 — future stories should check existing code before implementing
+  - Public API: openDatabase(), getStore(), putRecord(), getRecord(), getAllRecords(), deleteRecord(), createCatalogVersion(), getCatalogVersion(), getLatestCatalogVersion(), logAuditEvent(), generateId()
+  - All catalog versioning uses the `catalog_versions` store with catalogType field for filtering
+---
+
+## 2026-03-18 - US-003
+- What was implemented: Cost code catalog with full CRUD, CSV import with quoted field handling, UI view at #/cost-codes with table (add/edit/delete), modal form, catalog version display, file upload for CSV import
+- Files changed: src/cost-codes.js (new), src/app.js, src/styles.css
+- **Learnings for future iterations:**
+  - Use `/** @type {Record<string, any>} */ (obj)[col]` pattern when dynamically indexing typed objects to avoid TS7053 errors
+  - Catalog CRUD pattern: store full array of items as catalog version data, read latest version to get current state, mutate array and save as new version
+  - `parseCSV()` in cost-codes.js is a reusable CSV parser handling quoted fields and commas in values — can be extracted for US-004, US-005
+  - Modal pattern: hidden div with `.modal` class, backdrop click to close, form submit handler that calls CRUD then re-renders view
+  - Each catalog module should export: CRUD functions, CSV import, column definitions, and header mappings
+---
+
+## 2026-03-18 - US-004
+- What was implemented: Material cost code catalog with 79-column schema, full CRUD, CSV import with header alias matching, UI view at #/material-codes with table (add/edit/delete), modal form with expandable additional fields, column toggle (key 7 columns vs all 79), catalog version display
+- Files changed: src/material-codes.js (new), src/app.js, src/styles.css, prd.json
+- **Learnings for future iterations:**
+  - Import `parseCSV()` from cost-codes.js rather than duplicating it — keeps CSV parsing DRY
+  - For large schemas (79+ columns), use KEY_COLUMNS array for default table view and a toggle button for full view
+  - Use `<details>/<summary>` HTML elements for expandable sections in modal forms to avoid overwhelming the user
+  - CSV import uses a `getValue(row, aliases, fallbackIdx)` helper to try multiple header name aliases before falling back to positional index — flexible for various CSV formats
+  - Use unique `data-action` prefixes per view (e.g., `mc-edit`, `mc-delete`) to avoid event listener conflicts with other catalog views
+---
