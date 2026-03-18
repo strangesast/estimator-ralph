@@ -98,6 +98,10 @@
 - `costCategories` store (DB_VERSION 10) stores data-driven cost categories with aggregation_rule (SUM, AVERAGE, MAX, LAST), is_builtin flag
 - `getAllCostCategories()` / `getCostCategoryCodes()` from `cost-categories.js` — dynamic cost category lookup with fallback to defaults
 - Scope definitions support `custom_fields[]` — each field has field_name, label, field_type (text/number/select/boolean), default_value
+- Floor estimating: `expandFloorRecords()` in `line-item-engine.js` generates synthetic per-floor records from FloorCount input when no takeoff records are assigned
+- `isFloorLevelScope()` in `line-item-engine.js` checks if a scope definition has floor-level capabilities (floor_count custom field or floor-related takeoff categories)
+- Web Worker threshold is >10K records (for large multi-building floor calculations); standard calculations use main thread
+- Floor templates use PI for geometric formulas (e.g., `PI * RadiusFt ^ 2 * FloorHeight`) — PI is a built-in engine constant
 
 ---
 
@@ -488,4 +492,22 @@
   - Pinned catalog versions on projects ensure existing estimates aren't affected — no additional code needed
   - When adding new typedef properties, ensure all existing sample data arrays include the new field to avoid TS errors
   - `getAllCostCategories()` and `getCostCategoryCodes()` provide dynamic category lookup with defaults fallback — use these when other modules need category data
+---
+
+## 2026-03-18 - US-031
+- Implemented floor estimating with geometric quantity calculations
+- Added "Floor Systems" scope definition with custom fields (floor_count, typical_floor_height, building_type) and floor-related takeoff categories
+- Added two floor estimating calculation templates:
+  - "Floor Concrete Cylinders": CylinderVolume = PI × (D/12/2)² × H, per-floor column quantities, waste factor, cost output
+  - "Floor Slab Area": slab area per floor, total area across all floors, concrete volume from thickness, cost output
+- Wired Floor Slab Area → Sound Mat dependency (total area feeds floor area input)
+- Added `expandFloorRecords()` for per-floor record expansion — generates synthetic per-floor records when FloorCount is set and no takeoff records are assigned
+- Added `isFloorLevelScope()` visibility guard — checks custom_fields and takeoff_categories for floor-level indicators
+- Changed Web Worker threshold from >1000 to >10000 records for heavy multi-building computations
+- Files changed: src/scope-definitions.js, src/calculation-templates.js, src/calculation-dependencies.js, src/line-item-engine.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Floor estimating is just another calculation template — no special-cased modules needed, the engine handles PI and geometric formulas natively
+  - Per-floor expansion reuses the existing per-record line item pattern; synthetic records with `_synthetic: true` flag distinguish them from real takeoff data
+  - applicable_scope_categories on templates provides natural visibility filtering — floor templates only show up when a Structure-category scope is selected
+  - The existing dependency wiring system works for floor→material chains without modification
 ---

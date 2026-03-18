@@ -675,7 +675,7 @@
         "Typecheck passes"
       ],
       "priority": 31,
-      "passes": false,
+      "passes": true,
       "notes": "Floor estimating is just another calculation template with geometric formulas \u2014 not a special-cased module. A configurer could build a similar template for any geometric quantity calculation."
     },
     {
