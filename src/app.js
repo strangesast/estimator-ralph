@@ -3,7 +3,9 @@
  * Hash-based router swaps views in the main content area.
  */
 
-import { openDatabase } from './db.js';
+import { openDatabase, getRecord } from './db.js';
+
+const ESTIMATES_STORE = 'estimates';
 import { renderMain, buildTable, escapeHtml, formatDate } from './ui.js';
 import {
   getCostCodes,
@@ -119,6 +121,17 @@ import {
   FLOOR_EST_HEADERS,
   CALC_TYPES,
 } from './floor-estimating.js';
+import {
+  getFloorQtyCalcData,
+  getFloorQtyCalcMeta,
+  computeFloorQtyCalc,
+  getFloorQtySummary,
+  getFormulaInfo as getFloorQtyFormulaInfo,
+  mountFQCGrid,
+  FQC_COLUMNS,
+  FQC_KEY_COLUMNS,
+  FQC_HEADERS,
+} from './floor-qty-calc.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -389,6 +402,10 @@ async function renderProjectDetail(params) {
     renderProjectFloorEstimating(projectId);
     return;
   }
+  if (subRoute === 'floor-qty-calc') {
+    renderProjectFloorQtyCalc(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -424,6 +441,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/item-cost-setup" class="btn btn-secondary">Item Cost with Setup</a>
       <a href="#/project/${escapeHtml(projectId)}/material-costs" class="btn btn-secondary">Material Cost Entry</a>
       <a href="#/project/${escapeHtml(projectId)}/floor-estimating" class="btn btn-secondary">Floor Estimating</a>
+      <a href="#/project/${escapeHtml(projectId)}/floor-qty-calc" class="btn btn-secondary">Floor Qty Calc</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -1345,6 +1363,149 @@ async function renderProjectFloorEstimating(projectId) {
     closeFormulaBtn.addEventListener('click', () => { formulaModal.style.display = 'none'; });
     const backdrop = formulaModal.querySelector('.modal-backdrop');
     if (backdrop) backdrop.addEventListener('click', () => { formulaModal.style.display = 'none'; });
+  }
+}
+
+let fqcShowAll = false;
+
+/**
+ * Render the Floor Quantity Calc view for a project.
+ * Uses a Web Worker for computation and virtualized grid for display.
+ * @param {string} projectId
+ */
+async function renderProjectFloorQtyCalc(projectId) {
+  renderMain(`<h2 class="view-title">Loading Floor Quantity Calc...</h2>`);
+
+  const [project, costCodes, wageEntries] = await Promise.all([
+    getProject(projectId),
+    getCostCodes(),
+    getWageEntries(),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  // Check if this project needs floor-level breakdown
+  const needsFloor = await needsFloorBreakdown(projectId);
+  if (!needsFloor) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">Floor Quantity Calc — ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>Floor-level breakdown not needed</h3>
+        <p>This project does not have multi-building or floor-level data.</p>
+        <p>Import Construct Connect data with multiple bid areas or add floor estimating rows to enable this view.</p>
+      </div>
+    `);
+    return;
+  }
+
+  // Load cross-sheet data
+  const [scopes, floorEstRows, ccRecord] = await Promise.all([
+    getScopes(projectId),
+    getFloorEstData(projectId),
+    getRecord(ESTIMATES_STORE, `constructconnect_${projectId}`),
+  ]);
+  const ccRows = (ccRecord && ccRecord.data) ? ccRecord.data : [];
+
+  // Show loading state while worker computes
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Floor Quantity Calc — ${escapeHtml(project.name)}</h2>
+    </div>
+    <div class="card"><p>Computing floor quantities in background...</p></div>
+  `);
+
+  // Run computation in Web Worker
+  const result = await computeFloorQtyCalc(projectId, costCodes, scopes, floorEstRows, ccRows, 'user');
+  const rows = result.rows;
+
+  // Floor summary
+  const summary = getFloorQtySummary(rows);
+  const summaryRows = summary.map((s) =>
+    `<tr>
+      <td>${escapeHtml(s.floor)}</td>
+      <td>${s.rowCount}</td>
+      <td>${s.totalQty.toFixed(2)}</td>
+      <td>$${s.laborCost.toFixed(2)}</td>
+      <td>$${s.materialCost.toFixed(2)}</td>
+      <td>$${s.totalCost.toFixed(2)}</td>
+    </tr>`
+  ).join('');
+
+  const columns = fqcShowAll ? FQC_COLUMNS : FQC_KEY_COLUMNS;
+
+  const meta = await getFloorQtyCalcMeta(projectId);
+  const metaInfo = meta ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${rows.length} rows | Computed in ${result.duration}ms${result.cached ? ' (cached)' : ''} | ${formatDate(meta.timestamp || '')}</span>` : '';
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Floor Quantity Calc — ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="fqc-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="fqc-toggle-cols">${fqcShowAll ? 'Key Columns' : 'All Columns'}</button>
+    </div>
+    ${summary.length > 0 ? `
+      <div class="card" style="margin-bottom:var(--spacing-md)">
+        <h3 class="card-title">Floor Summary</h3>
+        <table class="data-table">
+          <thead><tr><th>Floor</th><th>Rows</th><th>Total Qty</th><th>Labor Cost</th><th>Material Cost</th><th>Total Cost</th></tr></thead>
+          <tbody>${summaryRows}</tbody>
+        </table>
+      </div>
+    ` : ''}
+    <div class="card">
+      <h3 class="card-title">Floor Quantity Detail (${rows.length} rows)</h3>
+      <div id="fqc-grid-container"></div>
+    </div>
+  `);
+
+  // Mount virtualized grid
+  const gridContainer = document.getElementById('fqc-grid-container');
+  if (gridContainer && rows.length > 0) {
+    mountFQCGrid(gridContainer, {
+      rows,
+      columns,
+      scrollTop: 0,
+      viewportHeight: 500,
+      projectId,
+    });
+  } else if (gridContainer) {
+    gridContainer.innerHTML = '<p class="text-muted">No floor quantity data computed. Ensure floor estimating or construct connect data is present.</p>';
+  }
+
+  // Button handlers
+  const recalcBtn = document.getElementById('fqc-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      // Force fresh computation by reloading data
+      const [freshScopes, freshFeRows, freshCcRecord] = await Promise.all([
+        getScopes(projectId),
+        getFloorEstData(projectId),
+        getRecord(ESTIMATES_STORE, `constructconnect_${projectId}`),
+      ]);
+      const freshCcRows = (freshCcRecord && freshCcRecord.data) ? freshCcRecord.data : [];
+      await computeFloorQtyCalc(projectId, costCodes, freshScopes, freshFeRows, freshCcRows, 'user');
+      renderProjectFloorQtyCalc(projectId);
+    });
+  }
+
+  const toggleBtn = document.getElementById('fqc-toggle-cols');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      fqcShowAll = !fqcShowAll;
+      renderProjectFloorQtyCalc(projectId);
+    });
   }
 }
 

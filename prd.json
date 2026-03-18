@@ -268,7 +268,7 @@
         "Typecheck passes"
       ],
       "priority": 15,
-      "passes": false,
+      "passes": true,
       "notes": "The largest sheet by far. Web Worker is mandatory. This is the biggest performance challenge."
     },
     {

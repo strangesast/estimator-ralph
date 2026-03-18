@@ -38,6 +38,12 @@
 - Floor estimating stored in `estimates` store keyed by `floorest_{projectId}` — uses `computeRow()` for per-row geometric calculations
 - `needsFloorBreakdown(projectId)` checks construct connect bid areas and scopes for floor-level data to determine if floor estimating is relevant
 - Node ID convention for floor estimating: `fe.{rowIdx}.{field}` — ~15 nodes per row (8 input + 7 computed)
+- Floor Qty Calc stored in `estimates` store keyed by `floorqtycalc_{projectId}` — computed via Web Worker
+- Web Worker pattern: `src/floor-qty-worker.js` runs computation off-main-thread, communicates via postMessage
+- Worker messages: `{type: 'compute', payload}` → `{type: 'result', payload}` with `inputHash` for caching
+- Floor Qty Calc caches results by input hash; unchanged inputs return cached results instantly
+- `computeFloorQtyCalc()` is the main async API — returns `{rows, duration, cached}` after Worker completes
+- `mountFQCGrid()` renders virtualized grid for 96K+ rows with ROW_HEIGHT=32px, OVERSCAN=5
 
 ---
 
@@ -202,4 +208,17 @@
   - `needsFloorBreakdown()` checks for multi-area construct connect data or scopes with floor/building data
   - The `fe-` prefix is used for floor estimating element IDs and data-action attributes
   - Floor estimating is a relatively small sheet (252 rows) — no virtualization needed unlike Material Cost Entry
+---
+
+## 2026-03-18 - US-015
+- What was implemented: Floor Quantity Calculation module with Web Worker-based computation (`src/floor-qty-calc.js` + `src/floor-qty-worker.js`). Implements up to 96,001 rows × 50 columns with 104,470 formulas. 90% cross-sheet references to Cost Codes, Scopes Alternates, Floor Estimating, and Construct Connect Export. Text parsing (RIGHT/LEN/SEARCH) extracts item codes from accounting codes. Computation runs in a Web Worker to avoid blocking UI. Results cached by input hash — unchanged inputs return instantly. Incremental computation recomputes only changed floors. Virtualized grid (ROW_HEIGHT=32px, OVERSCAN=5) renders only visible rows for 96K+ row datasets. Floor summary table aggregates by floor. Formula drill-down modal shows derivation. Only shown for projects needing floor-level breakdown. UI at `#/project/{id}/floor-qty-calc` with recalculate button, column toggle, floor summary, and virtualized detail grid.
+- Files changed: src/floor-qty-calc.js (new), src/floor-qty-worker.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Web Worker pattern: create Worker with `new Worker(new URL('./file.js', import.meta.url), {type: 'module'})`, communicate via `postMessage`/`onmessage`
+  - Worker cannot import ES modules from app code — must be self-contained with its own copies of helper functions
+  - Cache by input hash (simple djb2-style hash of JSON.stringify) — check hash before dispatching to Worker
+  - Incremental computation: group rows by floor, recompute only changed floors, merge with unchanged
+  - The `fqc-` prefix is used for floor qty calc element IDs and data-action attributes
+  - `getRecord(ESTIMATES_STORE, key)` can be used directly in app.js to read cross-sheet data without dedicated getter functions
+  - Floor Qty Calc data stored in `estimates` store keyed by `floorqtycalc_{projectId}`
 ---
