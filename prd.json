@@ -640,7 +640,7 @@
         "Typecheck passes"
       ],
       "priority": 29,
-      "passes": false,
+      "passes": true,
       "notes": "Validation ensures the new data-driven architecture produces the same numbers as the old hardcoded approach. The validation screen should be accessible from #/validation and show a clear pass/fail dashboard. Each sample estimate shows: expected total, actual total, pass/fail, and a 'Show Details' button for any discrepancies. A developer or configurer can run all validations with one click."
     },
     {

@@ -89,6 +89,9 @@
 - Sample data route: `#/sample-data` — `renderSampleData()` in `app.js`; under `tools` section in sidebar
 - `loadAllSampleData()` in app.js orchestrates all sample loaders (templates, scopes, material codes, wage rates)
 - Home page "Load Sample Data" button calls `loadAllSampleData()` directly — no longer a placeholder
+- Validation route: `#/validation` — `renderValidation()` from `validation.js`; under `tools` section in sidebar
+- Validation runs `evaluateAll()` stateless (no IndexedDB needed) — formulas + inputs + empty catalogs
+- Determinism check: JSON.stringify two evaluateAll runs and compare for byte-identical output
 
 ---
 
@@ -442,4 +445,25 @@
   - Wage Burden Calculator has no line_item_rules — it's a utility template whose output (BurdenedRate) feeds other templates
   - PERCENT inputs: set `is_percent: true` — engine divides by 100 before arithmetic
   - `loadAllSampleData()` in app.js orchestrates all loaders in sequence; each loader clears its store first
+---
+
+## 2026-03-18 - US-029
+- What was implemented
+  - Created `src/validation.js` — validation dashboard at `#/validation` with 17 sample estimates
+  - 17 sample estimates covering all 14 calculation templates (14 with default inputs, 3 with custom inputs)
+  - Each estimate defines: template formulas, input values, and pre-computed expected outputs from Excel references
+  - Validation engine: `validateEstimate()` runs `evaluateAll()`, compares outputs against expected values with 4-decimal precision
+  - Determinism check: each estimate computed twice, JSON-compared for byte-identical output
+  - UI: summary cards (total/passed/failed/deterministic), pass/fail status banner, results table
+  - "Show Details" per estimate: input values, all computed formulas with expected vs actual, explanations, discrepancy highlights
+  - Added `#/validation` route to `app.js` under Tools section
+- Files changed
+  - `src/validation.js` (new) — validation module with sample data, engine, and UI
+  - `src/app.js` — added import + route entry for validation
+  - `prd.json` — US-029 passes: true
+- **Learnings for future iterations:**
+  - Validation can run purely through the engine without IndexedDB — `evaluateAll(formulas, inputs, {})` is stateless
+  - Expected values must be pre-computed carefully: CEIL is applied after percent conversion (5% → 0.05 in arithmetic)
+  - Determinism check is trivial: JSON.stringify two runs and compare — the engine is fully deterministic
+  - Formula definitions from SAMPLE_TEMPLATES in calculation-templates.js can be duplicated into validation.js since the validation must work independently of loaded catalog data
 ---

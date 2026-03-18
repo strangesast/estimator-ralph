@@ -24,6 +24,7 @@ import { renderProposal } from './proposal.js';
 import { renderChangeOrders } from './change-orders.js';
 import { renderAuditLog } from './audit-log.js';
 import { renderEstimateTemplates } from './estimate-templates.js';
+import { renderValidation } from './validation.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -52,6 +53,7 @@ const routes = [
   { path: 'estimate-templates', label: 'Estimate Templates', section: 'tools', render: renderEstimateTemplates },
   { path: 'audit-log',   label: 'Audit Log',              section: 'tools',    render: renderAuditLog },
   { path: 'sample-data', label: 'Sample Data',            section: 'tools',    render: renderSampleData },
+  { path: 'validation',  label: 'Validation',             section: 'tools',    render: renderValidation },
 ];
 
 /** @type {Record<string, string>} */
