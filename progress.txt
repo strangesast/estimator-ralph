@@ -80,6 +80,7 @@
 - Change orders route: `#/project/{id}/change-orders` — `renderChangeOrders()` from `change-orders.js`; maps to `overview` stage
 - `changeOrders` store (DB_VERSION 8) stores CO records with embedded `modifications[]` array
 - CO modifications are embedded in the change order record, not stored separately — simpler than separate store
+- Audit log route: `#/audit-log` — `renderAuditLog()` from `audit-log.js`; under `tools` section in sidebar
 
 ---
 
@@ -386,4 +387,15 @@
   - CO number auto-incremented: CO-001, CO-002, etc.
   - Route: `#/project/{id}/change-orders` maps to `overview` stage code in workflow sidebar
   - DB version bumped to 8 for new changeOrders store
+---
+
+## 2026-03-18 - US-025
+- What was implemented: Audit log viewer module — filterable, paginated UI at `#/audit-log` showing all append-only audit events. Features: scope selector (System/Estimate/Catalog), date range filters, user/action/entity type dropdowns, color-coded action badges, truncated IDs with hover-to-see-full, structured diff display, 50-per-page pagination. Leverages existing `logAuditEvent()` infrastructure already called from all mutation points across the app.
+- Files changed: src/audit-log.js (new), src/app.js (import + route wiring), src/styles.css (al-* CSS classes)
+- **Learnings for future iterations:**
+  - Route: `#/audit-log` in the `tools` sidebar section — replaced placeholder with `renderAuditLog`
+  - All audit events already logged via `logAuditEvent()` in db.js — no new logging calls needed, just the viewer
+  - `auditLog` store has indexes on `['entityType', 'entityId']` and `createdAt` (created in db.js onupgradeneeded)
+  - Scoped views filter by entity type sets: CATALOG_ENTITY_TYPES vs ESTIMATE_ENTITY_TYPES
+  - Events sorted newest-first by `createdAt` timestamp
 ---
