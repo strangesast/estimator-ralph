@@ -154,6 +154,38 @@ import {
   LMC_HEADERS,
   isNumeric as isLmcNumeric,
 } from './labor-material-cost.js';
+import {
+  getEquipTravelData,
+  getEquipTravelMeta,
+  computeAndSave as computeEquipTravel,
+  getSummary as getETSummary,
+  addRow as addETRow,
+  updateCell as updateETCell,
+  deleteRow as deleteETRow,
+  computeRow as computeETRow,
+  isNumeric as isEtNumeric,
+  isEditable as isEtEditable,
+  ET_COLUMNS,
+  ET_KEY_COLUMNS,
+  ET_HEADERS,
+  EQUIPMENT_CATEGORIES,
+  TRAVEL_CATEGORIES,
+} from './equip-travel.js';
+import {
+  getAllOtherCostData,
+  getAllOtherCostMeta,
+  computeAndSave as computeAllOtherCost,
+  getSummary as getAOCSummary,
+  addRow as addAOCRow,
+  updateCell as updateAOCCell,
+  deleteRow as deleteAOCRow,
+  isNumeric as isAocNumeric,
+  isEditable as isAocEditable,
+  AOC_COLUMNS,
+  AOC_KEY_COLUMNS,
+  AOC_HEADERS,
+  COST_CATEGORIES,
+} from './all-other-cost.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -436,6 +468,10 @@ async function renderProjectDetail(params) {
     renderProjectLaborMaterialCost(projectId);
     return;
   }
+  if (subRoute === 'other-costs') {
+    renderProjectOtherCosts(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -474,6 +510,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/floor-qty-calc" class="btn btn-secondary">Floor Qty Calc</a>
       <a href="#/project/${escapeHtml(projectId)}/consolidated-lm" class="btn btn-secondary">Consolidated L&amp;M</a>
       <a href="#/project/${escapeHtml(projectId)}/labor-material-cost" class="btn btn-secondary">L&amp;M Cost</a>
+      <a href="#/project/${escapeHtml(projectId)}/other-costs" class="btn btn-secondary">Equip, Travel &amp; Other</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -1781,6 +1818,283 @@ async function renderProjectLaborMaterialCost(projectId) {
       renderProjectLaborMaterialCost(projectId);
     });
   }
+}
+
+/** Whether to show all columns or just key columns in equip/travel view. */
+let etShowAll = false;
+/** Whether to show all columns or just key columns in all other cost view. */
+let aocShowAll = false;
+
+/**
+ * Render the combined Equipment, Travel & Other Costs view.
+ * @param {string} projectId
+ */
+async function renderProjectOtherCosts(projectId) {
+  renderMain(`<h2 class="view-title">Loading Equipment, Travel &amp; Other Costs...</h2>`);
+
+  const [project, scopeRows, costCodes, etRows, aocRows] = await Promise.all([
+    getProject(projectId),
+    getScopes(projectId),
+    getCostCodes(),
+    getEquipTravelData(projectId),
+    getAllOtherCostData(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const etMeta = await getEquipTravelMeta(projectId);
+  const aocMeta = await getAllOtherCostMeta(projectId);
+
+  const etSummary = getETSummary(etRows);
+  const aocSummary = getAOCSummary(aocRows);
+  const grandTotal = round2(etSummary.grandTotal + aocSummary.totalCost);
+
+  // Equipment & Travel table
+  const etCols = etShowAll ? ET_COLUMNS : ET_KEY_COLUMNS;
+  const etHeaderCells = etCols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (ET_HEADERS)[col] || col}</th>`)
+    .join('') + '<th>Actions</th>';
+
+  let etBodyHtml = '';
+  for (const row of etRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = etCols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isEtNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isEtNumeric(col) ? ' style="text-align:right"' : '';
+      const editAttr = isEtEditable(col) ? ` class="editable" data-action="et-edit-cell" data-row-id="${escapeHtml(row.id)}" data-field="${col}"` : '';
+      return `<td${cls}${editAttr}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    etBodyHtml += `<tr>${cells}<td><button class="btn btn-sm" data-action="et-delete" data-row-id="${escapeHtml(row.id)}">&times;</button></td></tr>`;
+  }
+
+  // All Other Cost table
+  const aocCols = aocShowAll ? AOC_COLUMNS : AOC_KEY_COLUMNS;
+  const aocHeaderCells = aocCols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (AOC_HEADERS)[col] || col}</th>`)
+    .join('') + '<th>Actions</th>';
+
+  let aocBodyHtml = '';
+  for (const row of aocRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = aocCols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isAocNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isAocNumeric(col) ? ' style="text-align:right"' : '';
+      const editAttr = isAocEditable(col) ? ` class="editable" data-action="aoc-edit-cell" data-row-id="${escapeHtml(row.id)}" data-field="${col}"` : '';
+      return `<td${cls}${editAttr}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    aocBodyHtml += `<tr>${cells}<td><button class="btn btn-sm" data-action="aoc-delete" data-row-id="${escapeHtml(row.id)}">&times;</button></td></tr>`;
+  }
+
+  // Category summary for All Other Cost
+  let catSummaryHtml = '';
+  for (const [cat, val] of Object.entries(aocSummary.byCategory)) {
+    catSummaryHtml += `<tr><td class="detail-label">${escapeHtml(cat)}</td><td style="text-align:right">$${round2(/** @type {number} */ (val)).toFixed(2)}</td></tr>`;
+  }
+
+  const etMetaInfo = etMeta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${etRows.length} rows | ${formatDate(etMeta.timestamp || '')}</span>`
+    : '';
+  const aocMetaInfo = aocMeta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${aocRows.length} rows | ${formatDate(aocMeta.timestamp || '')}</span>`
+    : '';
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Equip, Travel &amp; Other &mdash; ${escapeHtml(project.name)}</h2>
+    </div>
+
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Combined Cost Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Equipment Cost</td><td style="text-align:right">$${etSummary.totalEquipCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Travel Cost</td><td style="text-align:right">$${etSummary.totalTravelCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">All Other Cost</td><td style="text-align:right">$${aocSummary.totalCost.toFixed(2)}</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Grand Total</td><td style="text-align:right">$${grandTotal.toFixed(2)}</td></tr>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Equipment &amp; Travel (${etRows.length} rows) ${etMetaInfo}</h3>
+      <div class="toolbar" style="margin-bottom:var(--spacing-sm)">
+        <button class="btn btn-primary" id="et-add-btn">Add Row</button>
+        <button class="btn btn-secondary" id="et-recalc-btn">Recalculate</button>
+        <button class="btn btn-secondary" id="et-toggle-cols">${etShowAll ? 'Key Columns' : 'All Columns'}</button>
+      </div>
+      ${etRows.length === 0
+        ? `<div class="empty-state"><p>No equipment &amp; travel entries. Click "Add Row" or "Recalculate" to generate from scopes.</p></div>`
+        : `<div class="table-scroll"><table class="data-table"><thead><tr>${etHeaderCells}</tr></thead><tbody>${etBodyHtml}</tbody></table></div>`
+      }
+    </div>
+
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">All Other Costs (${aocRows.length} rows) ${aocMetaInfo}</h3>
+      <div class="toolbar" style="margin-bottom:var(--spacing-sm)">
+        <button class="btn btn-primary" id="aoc-add-btn">Add Row</button>
+        <button class="btn btn-secondary" id="aoc-recalc-btn">Recalculate</button>
+        <button class="btn btn-secondary" id="aoc-toggle-cols">${aocShowAll ? 'Key Columns' : 'All Columns'}</button>
+      </div>
+      ${aocRows.length === 0
+        ? `<div class="empty-state"><p>No other cost entries. Click "Add Row" or "Recalculate" to generate from scopes.</p></div>`
+        : `<div class="table-scroll"><table class="data-table"><thead><tr>${aocHeaderCells}</tr></thead><tbody>${aocBodyHtml}</tbody></table></div>`
+      }
+      ${catSummaryHtml ? `<details style="margin-top:var(--spacing-sm)"><summary>Cost by Category</summary><table class="detail-table">${catSummaryHtml}</table></details>` : ''}
+    </div>
+  `);
+
+  // ─── Event Handlers ─────────────────────────────────────────────────────
+
+  // Equipment & Travel: add row
+  const etAddBtn = document.getElementById('et-add-btn');
+  if (etAddBtn) {
+    etAddBtn.addEventListener('click', async () => {
+      await addETRow(projectId);
+      renderProjectOtherCosts(projectId);
+    });
+  }
+
+  // Equipment & Travel: recalculate from scopes
+  const etRecalcBtn = document.getElementById('et-recalc-btn');
+  if (etRecalcBtn) {
+    etRecalcBtn.addEventListener('click', async () => {
+      etRecalcBtn.textContent = 'Recalculating...';
+      etRecalcBtn.setAttribute('disabled', 'true');
+      await computeEquipTravel(projectId, scopeRows, costCodes, 'user');
+      renderProjectOtherCosts(projectId);
+    });
+  }
+
+  // Equipment & Travel: toggle columns
+  const etToggleBtn = document.getElementById('et-toggle-cols');
+  if (etToggleBtn) {
+    etToggleBtn.addEventListener('click', () => {
+      etShowAll = !etShowAll;
+      renderProjectOtherCosts(projectId);
+    });
+  }
+
+  // All Other Cost: add row
+  const aocAddBtn = document.getElementById('aoc-add-btn');
+  if (aocAddBtn) {
+    aocAddBtn.addEventListener('click', async () => {
+      await addAOCRow(projectId);
+      renderProjectOtherCosts(projectId);
+    });
+  }
+
+  // All Other Cost: recalculate from scopes
+  const aocRecalcBtn = document.getElementById('aoc-recalc-btn');
+  if (aocRecalcBtn) {
+    aocRecalcBtn.addEventListener('click', async () => {
+      aocRecalcBtn.textContent = 'Recalculating...';
+      aocRecalcBtn.setAttribute('disabled', 'true');
+      await computeAllOtherCost(projectId, scopeRows, costCodes, 'user');
+      renderProjectOtherCosts(projectId);
+    });
+  }
+
+  // All Other Cost: toggle columns
+  const aocToggleBtn = document.getElementById('aoc-toggle-cols');
+  if (aocToggleBtn) {
+    aocToggleBtn.addEventListener('click', () => {
+      aocShowAll = !aocShowAll;
+      renderProjectOtherCosts(projectId);
+    });
+  }
+
+  // Inline editing + deletion via event delegation on document
+  document.addEventListener('click', /** @param {MouseEvent} e */ async function otherCostsClickHandler(e) {
+    const target = /** @type {HTMLElement} */ (e.target);
+    const action = target.getAttribute('data-action');
+    if (!action) return;
+
+    // Equipment & Travel: delete row
+    if (action === 'et-delete') {
+      const rowId = target.getAttribute('data-row-id');
+      if (rowId && confirm('Delete this equipment/travel row?')) {
+        document.removeEventListener('click', otherCostsClickHandler);
+        await deleteETRow(projectId, rowId);
+        renderProjectOtherCosts(projectId);
+      }
+      return;
+    }
+
+    // All Other Cost: delete row
+    if (action === 'aoc-delete') {
+      const rowId = target.getAttribute('data-row-id');
+      if (rowId && confirm('Delete this other cost row?')) {
+        document.removeEventListener('click', otherCostsClickHandler);
+        await deleteAOCRow(projectId, rowId);
+        renderProjectOtherCosts(projectId);
+      }
+      return;
+    }
+
+    // Equipment & Travel: inline edit
+    if (action === 'et-edit-cell') {
+      const rowId = target.getAttribute('data-row-id') || '';
+      const field = target.getAttribute('data-field') || '';
+      const currentVal = target.textContent || '';
+      const input = document.createElement('input');
+      input.type = isEtNumeric(field) ? 'number' : 'text';
+      input.value = currentVal;
+      input.style.width = '100%';
+      input.style.boxSizing = 'border-box';
+      target.textContent = '';
+      target.appendChild(input);
+      input.focus();
+      const save = async () => {
+        document.removeEventListener('click', otherCostsClickHandler);
+        await updateETCell(projectId, rowId, field, input.value);
+        renderProjectOtherCosts(projectId);
+      };
+      input.addEventListener('blur', save);
+      input.addEventListener('keydown', (ke) => {
+        if (ke.key === 'Enter') { input.blur(); }
+        if (ke.key === 'Escape') {
+          target.textContent = currentVal;
+        }
+      });
+      e.stopPropagation();
+      return;
+    }
+
+    // All Other Cost: inline edit
+    if (action === 'aoc-edit-cell') {
+      const rowId = target.getAttribute('data-row-id') || '';
+      const field = target.getAttribute('data-field') || '';
+      const currentVal = target.textContent || '';
+      const input = document.createElement('input');
+      input.type = isAocNumeric(field) ? 'number' : 'text';
+      input.value = currentVal;
+      input.style.width = '100%';
+      input.style.boxSizing = 'border-box';
+      target.textContent = '';
+      target.appendChild(input);
+      input.focus();
+      const save = async () => {
+        document.removeEventListener('click', otherCostsClickHandler);
+        await updateAOCCell(projectId, rowId, field, input.value);
+        renderProjectOtherCosts(projectId);
+      };
+      input.addEventListener('blur', save);
+      input.addEventListener('keydown', (ke) => {
+        if (ke.key === 'Enter') { input.blur(); }
+        if (ke.key === 'Escape') {
+          target.textContent = currentVal;
+        }
+      });
+      e.stopPropagation();
+      return;
+    }
+  });
 }
 
 /**

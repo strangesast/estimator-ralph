@@ -51,6 +51,10 @@
 - Node ID convention for L&M cost: `lmc.{rowIdx}.{field}` — uses ifsNode for routing, sumifsNode for aggregation
 - IFS routing pattern: classify by costType (LABOR/PRODUCTION QUANTITY → LABOR path, MATERIAL → MATERIAL path, else → other)
 - Build lookup maps from catalog arrays for XLOOKUP (costCodeMap, materialCodeMap, wageMap) — O(1) per lookup
+- Equipment & Travel stored in `estimates` store keyed by `equiptravel_{projectId}` — CRUD + inline editing + computed totals
+- All Other Cost stored in `estimates` store keyed by `allothercost_{projectId}` — simple qty × unitCost model
+- Combined other-costs view: `#/project/{id}/other-costs` shows Equipment & Travel + All Other Cost in single page
+- The `et-` prefix is used for Equipment & Travel UI elements, `aoc-` for All Other Cost
 
 ---
 
@@ -256,4 +260,17 @@
   - The `lmc-` prefix is used for L&M cost element IDs
   - Depends on Consolidated L&M data — if CLM is empty, shows empty state directing user to generate CLM first
   - `round2()` helper added to app.js for percentage formatting in render context
+---
+
+## 2026-03-18 - US-018
+- What was implemented: Equipment, Travel & Other Costs combined view. Two new modules: `src/equip-travel.js` (273-row Equip & Travel sheet with 29 columns, computed fields for equipment subtotals and travel costs) and `src/all-other-cost.js` (38-row All Other Cost sheet with 9 columns, simple qty × unitCost model). Combined UI at `#/project/{id}/other-costs` with summary card, inline cell editing, add/delete rows, recalculate from scopes, column toggle, category summary breakdown. Both pull configuration from scopes and cost codes. Both feed into overall cost accumulation.
+- Files changed: src/equip-travel.js (new), src/all-other-cost.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Combined view pattern: two related small sheets rendered in one page with separate sections, each with own CRUD/toggle/recalculate
+  - Equipment cost formula: extendedCost + fuel + rental + mobilization + demobilization + maintenance + insurance
+  - Travel cost formula: days × people × perDiem × trips
+  - Both modules use `computeAndSave()` public API pattern and `computeRow()` for per-row derivation
+  - Initial row generation from scopes filters by costType (EQUIPMENT/TRAVEL/OTHER/etc.)
+  - The `et-` prefix for Equipment & Travel, `aoc-` prefix for All Other Cost UI elements
+  - Inline edit pattern in combined view: event delegation on document with data-action attributes, input replace on click, save on blur/Enter
 ---
