@@ -19,6 +19,11 @@ import {
   logAuditEvent,
 } from './db.js';
 import {
+  openDrillDown,
+  createDrillDownEntry,
+  buildFormulaProvider,
+} from './drill-down.js';
+import {
   createGraph,
   addNode,
   constantNode,
@@ -1376,6 +1381,9 @@ export function mountEFVirtualGrid(container, rows, columns, headers) {
         if (NUMERIC_COLUMNS.has(col) && typeof val === 'number') {
           td.style.textAlign = 'right';
           td.textContent = PCT_COLUMNS.has(col) ? val.toFixed(1) + '%' : val.toFixed(2);
+          td.classList.add('dd-clickable');
+          td.dataset.ddRow = String(i);
+          td.dataset.ddCol = col;
         } else {
           td.textContent = String(val);
         }
@@ -1393,6 +1401,28 @@ export function mountEFVirtualGrid(container, rows, columns, headers) {
       tbody.appendChild(spacer);
     }
   }
+
+  // Drill-down click handler for EF estimate cells
+  const efProvider = buildFormulaProvider(
+    'EF Estimate',
+    (ri, f) => getEFFormulaInfo(ri, f),
+    (f) => NUMERIC_COLUMNS.has(f) ? 'computed' : 'user',
+    (ri, f) => {
+      const rd = rows[ri];
+      return rd ? /** @type {Record<string, any>} */ (rd)[f] : undefined;
+    }
+  );
+  wrapper.addEventListener('click', (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+    const cell = target.closest('[data-dd-row][data-dd-col]');
+    if (!cell) return;
+    const el = /** @type {HTMLElement} */ (cell);
+    const rowIdx = parseInt(el.dataset.ddRow || '-1', 10);
+    const field = el.dataset.ddCol || '';
+    if (rowIdx < 0 || !field) return;
+    const entry = efProvider(rowIdx, field);
+    if (entry) openDrillDown(entry, efProvider);
+  });
 
   wrapper.addEventListener('scroll', () => {
     if (rafId) cancelAnimationFrame(rafId);

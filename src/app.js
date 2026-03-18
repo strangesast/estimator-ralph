@@ -8,6 +8,13 @@ import { openDatabase, getRecord } from './db.js';
 const ESTIMATES_STORE = 'estimates';
 import { renderMain, buildTable, escapeHtml, formatDate } from './ui.js';
 import {
+  openDrillDown,
+  closePanel as closeDrillDown,
+  createDrillDownEntry,
+  buildFormulaProvider,
+  attachDrillDownHandler,
+} from './drill-down.js';
+import {
   getCostCodes,
   getCostCodeVersion,
   createCostCode,
@@ -351,6 +358,7 @@ function updateActiveNav(path) {
 function handleRoute() {
   const { path, params } = parseHash();
   updateActiveNav(path);
+  closeDrillDown();
 
   const renderer = routes[path];
   if (renderer) {
@@ -1322,7 +1330,7 @@ async function renderProjectFloorEstimating(projectId) {
       return `<th${cls}>${escapeHtml(String(header))}</th>`;
     }).join('') + '<th>Actions</th>';
 
-    const bodyRows = displayRows.map((row) => {
+    const bodyRows = displayRows.map((row, rowIdx) => {
       const cells = tableColumns.map((col) => {
         const val = /** @type {Record<string, any>} */ (row)[col];
         let formatted = '';
@@ -1333,9 +1341,10 @@ async function renderProjectFloorEstimating(projectId) {
         }
         const isComp = isFloorComputed(col);
         const isEdit = isFloorEditable(col);
-        const cls = isComp ? 'cell-computed' : (isEdit ? 'cell-editable' : '');
+        const cls = isComp ? 'cell-computed dd-clickable' : (isEdit ? 'cell-editable' : '');
         const title = isComp ? ' title="Computed (click for formula)"' : '';
-        return `<td class="${cls}" data-row="${escapeHtml(row.id)}" data-col="${escapeHtml(col)}"${title}>${escapeHtml(formatted)}</td>`;
+        const ddAttr = isComp ? ` data-dd-row="${rowIdx}" data-dd-col="${escapeHtml(col)}"` : '';
+        return `<td class="${cls}" data-row="${escapeHtml(row.id)}" data-col="${escapeHtml(col)}"${title}${ddAttr}>${escapeHtml(formatted)}</td>`;
       }).join('');
       return `<tr>${cells}<td><button class="btn btn-sm btn-danger" data-action="fe-delete" data-id="${escapeHtml(row.id)}">Delete</button></td></tr>`;
     }).join('');
@@ -1495,28 +1504,31 @@ async function renderProjectFloorEstimating(projectId) {
         return;
       }
 
-      // Computed cell click — show formula
+      // Computed cell click — open drill-down panel
       if (target.tagName === 'TD' && target.classList.contains('cell-computed')) {
-        const rowId = target.dataset.row;
-        const col = target.dataset.col;
-        if (rowId && col && formulaModal && formulaContent) {
-          const row = displayRows.find((r) => r.id === rowId);
+        const ddRowStr = target.dataset.ddRow;
+        const col = target.dataset.ddCol || target.dataset.col;
+        if (ddRowStr && col) {
+          const rowIdx = parseInt(ddRowStr, 10);
+          const row = displayRows[rowIdx];
           if (row) {
             const info = getFloorFormulaInfo(row, col);
-            if (info) {
-              const inputsHtml = info.inputs.map((inp) =>
-                `<tr><td>${escapeHtml(inp.name)}</td><td>${escapeHtml(String(inp.value))}</td></tr>`
-              ).join('');
-              formulaContent.innerHTML = `
-                <p><strong>Formula:</strong> ${escapeHtml(info.formula)}</p>
-                <table class="detail-table">
-                  <tr><th>Input</th><th>Value</th></tr>
-                  ${inputsHtml}
-                </table>
-                <p><strong>Result:</strong> ${escapeHtml(String(info.result))}</p>
-              `;
-              formulaModal.style.display = 'flex';
-            }
+            const val = /** @type {Record<string, any>} */ (row)[col];
+            const entry = createDrillDownEntry(col, val, 'computed', info);
+            entry.sources = ['Floor Estimating'];
+            const feProvider = buildFormulaProvider(
+              'Floor Estimating',
+              (ri, f) => {
+                const r = displayRows[ri];
+                return r ? getFloorFormulaInfo(r, f) : null;
+              },
+              (f) => isFloorComputed(f) ? 'computed' : (isFloorEditable(f) ? 'user' : 'catalog'),
+              (ri, f) => {
+                const r = displayRows[ri];
+                return r ? /** @type {Record<string, any>} */ (r)[f] : undefined;
+              }
+            );
+            openDrillDown(entry, feProvider);
           }
         }
         return;
@@ -1790,14 +1802,16 @@ async function renderProjectConsolidatedLM(projectId) {
     .join('');
 
   let bodyHtml = '';
-  for (const row of rows) {
+  for (let clmi = 0; clmi < rows.length; clmi++) {
+    const row = rows[clmi];
     /** @type {Record<string, any>} */
     const r = row;
     const cells = columns.map((col) => {
       const val = r[col] != null ? r[col] : '';
       const displayVal = isClmNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
       const cls = isClmNumeric(col) ? ' style="text-align:right"' : '';
-      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+      const ddAttr = isClmNumeric(col) ? ` class="dd-clickable" data-dd-row="${clmi}" data-dd-col="${col}"` : '';
+      return `<td${cls}${ddAttr}>${escapeHtml(displayVal)}</td>`;
     }).join('');
     bodyHtml += `<tr>${cells}</tr>`;
   }
@@ -1850,6 +1864,21 @@ async function renderProjectConsolidatedLM(projectId) {
       clmShowAll = !clmShowAll;
       renderProjectConsolidatedLM(projectId);
     });
+  }
+
+  // Drill-down handler for consolidated L&M
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) {
+    const clmProvider = buildFormulaProvider(
+      'Consolidated L&M',
+      (ri, f) => getConsolidatedFormulaInfo(ri, f),
+      (f) => isClmNumeric(f) ? 'computed' : 'user',
+      (ri, f) => {
+        const r = rows[ri];
+        return r ? /** @type {Record<string, any>} */ (r)[f] : undefined;
+      }
+    );
+    attachDrillDownHandler(mainContent, clmProvider);
   }
 }
 
@@ -1910,14 +1939,16 @@ async function renderProjectLaborMaterialCost(projectId) {
     .join('');
 
   let bodyHtml = '';
-  for (const row of rows) {
+  for (let lmci = 0; lmci < rows.length; lmci++) {
+    const row = rows[lmci];
     /** @type {Record<string, any>} */
     const r = row;
     const cells = columns.map((col) => {
       const val = r[col] != null ? r[col] : '';
       const displayVal = isLmcNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
       const cls = isLmcNumeric(col) ? ' style="text-align:right"' : '';
-      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+      const ddAttr = isLmcNumeric(col) ? ` class="dd-clickable" data-dd-row="${lmci}" data-dd-col="${col}"` : '';
+      return `<td${cls}${ddAttr}>${escapeHtml(displayVal)}</td>`;
     }).join('');
     bodyHtml += `<tr>${cells}</tr>`;
   }
@@ -1976,6 +2007,21 @@ async function renderProjectLaborMaterialCost(projectId) {
       lmcShowAll = !lmcShowAll;
       renderProjectLaborMaterialCost(projectId);
     });
+  }
+
+  // Drill-down handler for L&M Cost
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) {
+    const lmcProvider = buildFormulaProvider(
+      'Labor & Material Cost',
+      (ri, f) => getLMCFormulaInfo(ri, f),
+      (f) => isLmcNumeric(f) ? 'computed' : 'user',
+      (ri, f) => {
+        const r = rows[ri];
+        return r ? /** @type {Record<string, any>} */ (r)[f] : undefined;
+      }
+    );
+    attachDrillDownHandler(mainContent, lmcProvider);
   }
 }
 
@@ -2309,14 +2355,16 @@ async function renderProjectCostBudget(projectId) {
     .join('');
 
   let cbBodyHtml = '';
-  for (const row of budgetRows) {
+  for (let cbi = 0; cbi < budgetRows.length; cbi++) {
+    const row = budgetRows[cbi];
     /** @type {Record<string, any>} */
     const r = row;
     const cells = CB_COLUMNS.map((col) => {
       const val = r[col] != null ? r[col] : '';
       const displayVal = isCbNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
       const cls = isCbNumeric(col) ? ' style="text-align:right"' : '';
-      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+      const ddAttr = isCbNumeric(col) ? ` class="dd-clickable" data-dd-row="${cbi}" data-dd-col="${col}" data-dd-sheet="budget"` : '';
+      return `<td${cls}${ddAttr}>${escapeHtml(displayVal)}</td>`;
     }).join('');
     cbBodyHtml += `<tr>${cells}</tr>`;
   }
@@ -2338,14 +2386,16 @@ async function renderProjectCostBudget(projectId) {
     .join('');
 
   let cbaBodyHtml = '';
-  for (const row of accumRows) {
+  for (let cbai = 0; cbai < accumRows.length; cbai++) {
+    const row = accumRows[cbai];
     /** @type {Record<string, any>} */
     const r = row;
     const cells = cbaCols.map((col) => {
       const val = r[col] != null ? r[col] : '';
       const displayVal = isCbNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
       const cls = isCbNumeric(col) ? ' style="text-align:right"' : '';
-      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+      const ddAttr = isCbNumeric(col) ? ` class="dd-clickable" data-dd-row="${cbai}" data-dd-col="${col}" data-dd-sheet="accumulation"` : '';
+      return `<td${cls}${ddAttr}>${escapeHtml(displayVal)}</td>`;
     }).join('');
     cbaBodyHtml += `<tr>${cells}</tr>`;
   }
@@ -2414,6 +2464,36 @@ async function renderProjectCostBudget(projectId) {
       renderProjectCostBudget(projectId);
     });
   }
+
+  // Drill-down handler for cost budget
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) {
+    mainContent.addEventListener('click', (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+      const cell = target.closest('[data-dd-row][data-dd-col]');
+      if (!cell) return;
+      const el = /** @type {HTMLElement} */ (cell);
+      const rowIdx = parseInt(el.dataset.ddRow || '-1', 10);
+      const field = el.dataset.ddCol || '';
+      const sheet = el.dataset.ddSheet || 'budget';
+      if (rowIdx < 0 || !field) return;
+      const info = getCostBudgetFormulaInfo(sheet, rowIdx, field);
+      const sourceRows = sheet === 'accumulation' ? accumRows : budgetRows;
+      const rd = sourceRows[rowIdx];
+      const val = rd ? /** @type {Record<string, any>} */ (rd)[field] : undefined;
+      const entry = createDrillDownEntry(field, val, 'computed', info);
+      const provider = buildFormulaProvider(
+        'Cost Budget',
+        (ri, f) => getCostBudgetFormulaInfo('budget', ri, f),
+        (f) => isCbNumeric(f) ? 'computed' : 'user',
+        (ri, f) => {
+          const r = budgetRows[ri];
+          return r ? /** @type {Record<string, any>} */ (r)[f] : undefined;
+        }
+      );
+      openDrillDown(entry, provider);
+    });
+  }
 }
 
 /** Whether to show all columns or just key columns in revenue budget views. */
@@ -2470,7 +2550,8 @@ async function renderProjectRevenueBudget(projectId) {
     .join('');
 
   let rbBodyHtml = '';
-  for (const row of rbRows) {
+  for (let rbi = 0; rbi < rbRows.length; rbi++) {
+    const row = rbRows[rbi];
     /** @type {Record<string, any>} */
     const r = row;
     const cells = RB_COLUMNS.map((col) => {
@@ -2479,7 +2560,8 @@ async function renderProjectRevenueBudget(projectId) {
         ? (col === 'marginPct' ? val.toFixed(1) + '%' : val.toFixed(2))
         : String(val);
       const cls = isRbNumeric(col) ? ' style="text-align:right"' : '';
-      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+      const ddAttr = isRbNumeric(col) ? ` class="dd-clickable" data-dd-row="${rbi}" data-dd-col="${col}" data-dd-sheet="rb"` : '';
+      return `<td${cls}${ddAttr}>${escapeHtml(displayVal)}</td>`;
     }).join('');
     rbBodyHtml += `<tr>${cells}</tr>`;
   }
@@ -2608,6 +2690,21 @@ async function renderProjectRevenueBudget(projectId) {
       renderProjectRevenueBudget(projectId);
     });
   }
+
+  // Drill-down handler for revenue budget
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) {
+    const rbProvider = buildFormulaProvider(
+      'Revenue Budget',
+      (ri, f) => getRevenueBudgetFormulaInfo('rb', ri, f),
+      (f) => isRbNumeric(f) ? 'computed' : 'user',
+      (ri, f) => {
+        const r = rbRows[ri];
+        return r ? /** @type {Record<string, any>} */ (r)[f] : undefined;
+      }
+    );
+    attachDrillDownHandler(mainContent, rbProvider);
+  }
 }
 
 // ─── DR Estimate ────────────────────────────────────────────────────────────
@@ -2686,7 +2783,8 @@ async function renderProjectDREstimate(projectId) {
     .join('');
 
   let bodyHtml = '';
-  for (const row of drRows) {
+  for (let di = 0; di < drRows.length; di++) {
+    const row = drRows[di];
     /** @type {Record<string, any>} */
     const r = row;
     const cells = cols.map((col) => {
@@ -2697,7 +2795,8 @@ async function renderProjectDREstimate(projectId) {
           : val.toFixed(2))
         : String(val);
       const cls = isDrNumeric(col) ? ' style="text-align:right"' : '';
-      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+      const ddAttr = isDrNumeric(col) ? ` class="dd-clickable" data-dd-row="${di}" data-dd-col="${col}"` : '';
+      return `<td${cls}${ddAttr}>${escapeHtml(displayVal)}</td>`;
     }).join('');
     bodyHtml += `<tr>${cells}</tr>`;
   }
@@ -2766,6 +2865,21 @@ async function renderProjectDREstimate(projectId) {
       drShowAll = !drShowAll;
       renderProjectDREstimate(projectId);
     });
+  }
+
+  // Drill-down handler for DR estimate
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) {
+    const drProvider = buildFormulaProvider(
+      'DR Estimate',
+      (ri, f) => getDRFormulaInfo(ri, f),
+      (f) => isDrNumeric(f) ? 'computed' : 'user',
+      (ri, f) => {
+        const rd = drRows[ri];
+        return rd ? /** @type {Record<string, any>} */ (rd)[f] : undefined;
+      }
+    );
+    attachDrillDownHandler(mainContent, drProvider);
   }
 }
 
@@ -2850,7 +2964,8 @@ async function renderProjectFPEstimate(projectId) {
     .join('');
 
   let bodyHtml = '';
-  for (const row of fpRows) {
+  for (let fi = 0; fi < fpRows.length; fi++) {
+    const row = fpRows[fi];
     /** @type {Record<string, any>} */
     const r = row;
     const cells = cols.map((col) => {
@@ -2861,7 +2976,8 @@ async function renderProjectFPEstimate(projectId) {
           : val.toFixed(2))
         : String(val);
       const cls = isFpNumeric(col) ? ' style="text-align:right"' : '';
-      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+      const ddAttr = isFpNumeric(col) ? ` class="dd-clickable" data-dd-row="${fi}" data-dd-col="${col}"` : '';
+      return `<td${cls}${ddAttr}>${escapeHtml(displayVal)}</td>`;
     }).join('');
     bodyHtml += `<tr>${cells}</tr>`;
   }
@@ -2935,6 +3051,21 @@ async function renderProjectFPEstimate(projectId) {
       fpShowAll = !fpShowAll;
       renderProjectFPEstimate(projectId);
     });
+  }
+
+  // Drill-down handler for FP estimate
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) {
+    const fpProvider = buildFormulaProvider(
+      'FP Estimate',
+      (ri, f) => getFPFormulaInfo(ri, f),
+      (f) => isFpNumeric(f) ? 'computed' : 'user',
+      (ri, f) => {
+        const rd = fpRows[ri];
+        return rd ? /** @type {Record<string, any>} */ (rd)[f] : undefined;
+      }
+    );
+    attachDrillDownHandler(mainContent, fpProvider);
   }
 }
 

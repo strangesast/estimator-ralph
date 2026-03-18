@@ -26,6 +26,11 @@ import {
   addRowToGraph,
   rebuildGraph,
 } from './mce-formulas.js';
+import {
+  openDrillDown,
+  createDrillDownEntry,
+  buildFormulaProvider,
+} from './drill-down.js';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -793,7 +798,7 @@ export function mountVirtualGrid(container, state) {
         if (isEdit) {
           return `<td class="vgrid-td ${typeClass} vgrid-editable" data-row="${i}" data-col="${col}">${displayVal}</td>`;
         }
-        return `<td class="vgrid-td ${typeClass}">${displayVal}</td>`;
+        return `<td class="vgrid-td ${typeClass} dd-clickable" data-dd-row="${i}" data-dd-col="${col}">${displayVal}</td>`;
       }).join('');
       bodyHtml += `<tr class="vgrid-row" style="height:${ROW_HEIGHT}px">${cells}<td class="vgrid-td action-cell"><button class="btn btn-sm btn-danger" data-action="mce-delete" data-row="${i}">Del</button></td></tr>`;
     }
@@ -848,6 +853,33 @@ export function mountVirtualGrid(container, state) {
         await deleteRow(gridState.projectId, rowIdx);
         gridState.rows = await getMaterialCostEntries(gridState.projectId);
         render();
+      }
+      return;
+    }
+
+    // Drill-down click on computed/catalog cells
+    const ddCell = target.closest('.dd-clickable');
+    if (ddCell) {
+      const ddEl = /** @type {HTMLElement} */ (ddCell);
+      const ddRowIdx = parseInt(ddEl.dataset.ddRow || '-1', 10);
+      const ddCol = ddEl.dataset.ddCol || '';
+      if (ddRowIdx >= 0 && ddCol) {
+        const formulaInfo = getFormulaInfo(ddRowIdx, ddCol);
+        const cellType = getCellType(ddCol);
+        const rowData = gridState.rows[ddRowIdx];
+        const val = rowData ? /** @type {Record<string, any>} */ (rowData)[ddCol] : undefined;
+        const entry = createDrillDownEntry(ddCol, val, cellType, formulaInfo);
+        entry.sources = entry.sources.length ? entry.sources : ['Material Cost Entry'];
+        const provider = buildFormulaProvider(
+          'Material Cost Entry',
+          (ri, f) => getFormulaInfo(ri, f),
+          (f) => getCellType(f),
+          (ri, f) => {
+            const rd = gridState.rows[ri];
+            return rd ? /** @type {Record<string, any>} */ (rd)[f] : undefined;
+          }
+        );
+        openDrillDown(entry, provider);
       }
       return;
     }

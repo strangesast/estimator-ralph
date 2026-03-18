@@ -75,6 +75,12 @@
 - Change Order stored in `estimates` store keyed by `changeorder_{projectId}` — dual-store: `data` (CO rows) + `budgetData` (CO Cost Budget by division)
 - Change Order uses `co-` prefix for UI elements, inline cell editing with select dropdown for status field
 - CO Cost Budget mirrors Cost Budget pattern: group by division, sum cost columns
+- Tasks stored in `estimates` store keyed by `tasks_{projectId}`, uses `task-` prefix for UI elements
+- Select dropdown pattern for enum fields: create `<select>` element, populate from constant array, match current value for `selected`
+- Drill-down panel: `src/drill-down.js` provides `openDrillDown(entry, provider)`, `createDrillDownEntry()`, `buildFormulaProvider()`, `attachDrillDownHandler()`
+- Drill-down data attributes: computed cells use `data-dd-row` and `data-dd-col` + `dd-clickable` class for drill-down click targeting
+- FormulaProvider pattern: `buildFormulaProvider(sheetName, getFormulaInfoFn, getCellTypeFn, getValueFn)` creates a unified provider from module-specific functions
+- Cell type color coding: user (green, `dd-type-user`), computed (blue, `dd-type-computed`), catalog (gray, `dd-type-catalog`)
 
 ---
 
@@ -384,4 +390,29 @@
   - The `co-` prefix is used for Change Order element IDs and data-action attributes
   - Event delegation with `document.addEventListener('click', ...)` and cleanup via `removeEventListener` before re-render
   - TypeScript cast pattern for KeyboardEvent: `const kev = /** @type {KeyboardEvent} */ (ke)` avoids TS2345 error
+---
+
+## 2026-03-18 - US-026
+- What was implemented: Task Tracking module (`src/tasks.js`) implementing 'Tasks' sheet: 100 rows × 9 columns, 503 formulas, 493 cross-refs. Features: 16-column task data model with CRUD (add/edit/delete), inline cell editing with select dropdowns for status/priority/category and date picker for dueDate, computed fields (remainingHours from estimatedHours × (1-percentComplete/100), auto completedDate on status=Complete), auto-generation of tasks from project data (scopes, cost budget, estimates as cross-refs), dependency graph integration via engine.js for formula traceability, summary with status counts, hours tracking, progress bar, category breakdown, overdue detection. UI at `#/project/{id}/tasks` with summary card (progress bar, status counts, hours, categories), data table with inline editing, column toggle (key 9 vs all 16), add/delete/generate buttons.
+- Files changed: src/tasks.js (new), src/app.js, prd.json
+- **Learnings for future iterations:**
+  - Task data stored in `estimates` store keyed by `tasks_{projectId}` — same per-project storage pattern
+  - The `task-` prefix is used for task element IDs and data-action attributes
+  - Select dropdowns for enum fields: TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES arrays
+  - Date fields use `<input type="date">` for browser native date picker
+  - Auto-generation creates tasks from scopes (per-scope review), cost budget divisions (per-division review), and general estimate workflow tasks
+  - Progress bar uses inline CSS `width:${pct}%` with `var(--color-success)` background
+---
+
+## 2026-03-18 - US-027
+- What was implemented: Calculation transparency drill-down UI. New module `src/drill-down.js` provides a slide-out panel that shows how any computed value was derived. Clicking a computed cell opens the panel showing: formula used, input values with sources, color-coded by type (user=green, computed=blue, catalog=gray). Multi-level drill-down: click an input value to navigate deeper into the formula chain. Breadcrumb navigation for tracking drill-down path. Integrated across all major calculation sheets: Material Cost Entry (MCE virtual grid), DR Estimate, FP Estimate, EF Estimate (virtual grid), Cost Budget (both accumulation and summary), Revenue Budget, Consolidated L&M, Labor & Material Cost, Floor Estimating. CSS styles for the panel, type badges, clickable cells. Panel auto-closes on route navigation and is hidden in print.
+- Files changed: src/drill-down.js (new), src/styles.css, src/material-cost-entry.js, src/ef-estimate.js, src/app.js, prd.json
+- **Learnings for future iterations:**
+  - Drill-down data attributes: `data-dd-row` and `data-dd-col` on cells, with `dd-clickable` class
+  - FormulaProvider pattern adapts module-specific getFormulaInfo functions into a unified interface
+  - Each module already exports getFormulaInfo/getDRFormulaInfo/etc. — the drill-down module adapts these
+  - The EF estimate virtual grid uses DOM-based rendering (createElement) so drill-down attributes are set via element.dataset
+  - The MCE virtual grid uses innerHTML-based rendering so drill-down attributes are set inline in template strings
+  - The drill-down panel is positioned fixed at right edge, slides in/out via CSS transition
+  - Route change in handleRoute() auto-closes the drill-down panel via closeDrillDown()
 ---
