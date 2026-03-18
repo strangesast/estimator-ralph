@@ -47,6 +47,10 @@
 - Consolidated L&M stored in `estimates` store keyed by `consolidatedlm_{projectId}` — aggregates via SUMIFS from MCE and ICS
 - Node ID convention for consolidated L&M: `clm.{rowIdx}.{field}` — uses sumifsNode for aggregation
 - `computeAndSave()` is the main API — computes from MCE + ICS data and persists; `getSummary()` returns totals
+- Labor & Material Cost stored in `estimates` store keyed by `labormaterialcost_{projectId}` — IFS routing for LABOR vs MATERIAL
+- Node ID convention for L&M cost: `lmc.{rowIdx}.{field}` — uses ifsNode for routing, sumifsNode for aggregation
+- IFS routing pattern: classify by costType (LABOR/PRODUCTION QUANTITY → LABOR path, MATERIAL → MATERIAL path, else → other)
+- Build lookup maps from catalog arrays for XLOOKUP (costCodeMap, materialCodeMap, wageMap) — O(1) per lookup
 
 ---
 
@@ -237,4 +241,19 @@
   - The `clm-` prefix is used for consolidated L&M element IDs
   - Consolidated L&M has no editable cells — it's fully computed from upstream data
   - Falls back to Item Cost with Setup if Material Cost Entry has no data
+---
+
+## 2026-03-18 - US-017
+- What was implemented: Labor & Material Cost module (`src/labor-material-cost.js`) that provides department-level cost summary splitting labor and material. Implements IFS-based routing for LABOR vs Material cost types. SUMIFS aggregation for labor hours/costs from MCE rows grouped by accounting code + cost type. XLOOKUP for material pricing from material code catalog and burdened labor rates from wage calculator. 30-column data model with computed fields (laborCost, materialCost, totalCost, waste adjustments, percentages). Dependency graph integration via engine.js for formula traceability. Summary function with labor/material/other breakdowns and percentages. UI at `#/project/{id}/labor-material-cost` with summary card (cost breakdown with percentages), data table with column toggle (key 11 vs all 30 columns), recalculate button. Nav link added to project detail view.
+- Files changed: src/labor-material-cost.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - IFS routing pattern: classify rows as LABOR/MATERIAL/other based on costType, then apply different calculation paths
+  - SUMIFS aggregation by key: build `Map<string, rows[]>` grouped by accountingCode+costType for O(1) lookup
+  - XLOOKUP pattern: build lookup maps (costCodeMap, materialCodeMap, wageMap) from catalog arrays for efficient lookups
+  - Labor cost = laborHours * burdenedRate (from wage table via cost code's laborType)
+  - Material cost = materialQuantity * materialUnitCost (from material code catalog or MCE data)
+  - Labor & Material Cost stored in `estimates` store keyed by `labormaterialcost_{projectId}`
+  - The `lmc-` prefix is used for L&M cost element IDs
+  - Depends on Consolidated L&M data — if CLM is empty, shows empty state directing user to generate CLM first
+  - `round2()` helper added to app.js for percentage formatting in render context
 ---

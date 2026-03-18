@@ -143,6 +143,17 @@ import {
   CLM_HEADERS,
   isNumeric as isClmNumeric,
 } from './consolidated-lm.js';
+import {
+  getLaborMaterialCostData,
+  getLaborMaterialCostMeta,
+  computeAndSave as computeLaborMaterialCost,
+  getSummary as getLMCSummary,
+  getLMCFormulaInfo,
+  LMC_COLUMNS,
+  LMC_KEY_COLUMNS,
+  LMC_HEADERS,
+  isNumeric as isLmcNumeric,
+} from './labor-material-cost.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -421,6 +432,10 @@ async function renderProjectDetail(params) {
     renderProjectConsolidatedLM(projectId);
     return;
   }
+  if (subRoute === 'labor-material-cost') {
+    renderProjectLaborMaterialCost(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -458,6 +473,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/floor-estimating" class="btn btn-secondary">Floor Estimating</a>
       <a href="#/project/${escapeHtml(projectId)}/floor-qty-calc" class="btn btn-secondary">Floor Qty Calc</a>
       <a href="#/project/${escapeHtml(projectId)}/consolidated-lm" class="btn btn-secondary">Consolidated L&amp;M</a>
+      <a href="#/project/${escapeHtml(projectId)}/labor-material-cost" class="btn btn-secondary">L&amp;M Cost</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -1639,6 +1655,141 @@ async function renderProjectConsolidatedLM(projectId) {
       renderProjectConsolidatedLM(projectId);
     });
   }
+}
+
+/** Whether to show all columns or just key columns in labor & material cost view. */
+let lmcShowAll = false;
+
+/**
+ * Render the labor & material cost view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectLaborMaterialCost(projectId) {
+  renderMain(`<h2 class="view-title">Loading Labor &amp; Material Cost...</h2>`);
+
+  const [project, costCodes, materialCodes, wageEntries, clmRows, mceRows] = await Promise.all([
+    getProject(projectId),
+    getCostCodes(),
+    getMaterialCodes(),
+    getWageEntries(),
+    getConsolidatedLMData(projectId),
+    getMaterialCostEntries(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  // Check if we have source data
+  if (clmRows.length === 0) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">L&amp;M Cost &mdash; ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No consolidated data available</h3>
+        <p>Generate Consolidated L&amp;M Quantity data first, then return here to view the cost breakdown.</p>
+        <a href="#/project/${escapeHtml(projectId)}/consolidated-lm" class="btn btn-primary">Go to Consolidated L&amp;M</a>
+      </div>
+    `);
+    return;
+  }
+
+  // Compute labor & material cost
+  const rows = await computeLaborMaterialCost(projectId, clmRows, mceRows, costCodes, materialCodes, wageEntries, 'user');
+  const summary = getLMCSummary(rows);
+  const meta = await getLaborMaterialCostMeta(projectId);
+
+  const columns = lmcShowAll ? LMC_COLUMNS : LMC_KEY_COLUMNS;
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${rows.length} rows | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Build table
+  const headerCells = columns
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (LMC_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let bodyHtml = '';
+  for (const row of rows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = columns.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isLmcNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isLmcNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    bodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  const laborPct = summary.grandTotal > 0 ? round2((summary.totalLaborCost / summary.grandTotal) * 100) : 0;
+  const materialPct = summary.grandTotal > 0 ? round2((summary.totalMaterialCost / summary.grandTotal) * 100) : 0;
+  const otherPct = summary.grandTotal > 0 ? round2((summary.totalOtherCost / summary.grandTotal) * 100) : 0;
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">L&amp;M Cost &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="lmc-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="lmc-toggle-cols">${lmcShowAll ? 'Key Columns' : 'All Columns'}</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Cost Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Total Labor Cost</td><td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td><td style="text-align:right">${laborPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Total Material Cost</td><td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td><td style="text-align:right">${materialPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Total Other Cost</td><td style="text-align:right">$${summary.totalOtherCost.toFixed(2)}</td><td style="text-align:right">${otherPct.toFixed(1)}%</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Grand Total</td><td style="text-align:right">$${summary.grandTotal.toFixed(2)}</td><td style="text-align:right">100%</td></tr>
+        <tr><td class="detail-label">Total Labor Hours</td><td style="text-align:right">${summary.totalLaborHours.toFixed(2)}</td><td></td></tr>
+        <tr><td class="detail-label">Labor Rows</td><td style="text-align:right">${summary.laborRows}</td><td></td></tr>
+        <tr><td class="detail-label">Material Rows</td><td style="text-align:right">${summary.materialRows}</td><td></td></tr>
+        <tr><td class="detail-label">Other Rows</td><td style="text-align:right">${summary.otherRows}</td><td></td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Labor &amp; Material Cost Breakdown (${rows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${headerCells}</tr></thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `);
+
+  // Button handlers
+  const recalcBtn = document.getElementById('lmc-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      renderProjectLaborMaterialCost(projectId);
+    });
+  }
+
+  const toggleBtn = document.getElementById('lmc-toggle-cols');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      lmcShowAll = !lmcShowAll;
+      renderProjectLaborMaterialCost(projectId);
+    });
+  }
+}
+
+/**
+ * Helper for rounding in the render context.
+ * @param {number} value
+ * @returns {number}
+ */
+function round2(value) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 async function renderCostCodesView() {
