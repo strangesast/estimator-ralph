@@ -503,6 +503,8 @@ export function getActiveStageCode(subpage, scopeParam) {
       return 'equipment-travel';
     case 'overhead-profit':
       return 'overhead-profit';
+    case 'dashboard':
+      return 'overview';
     case 'review':
       return 'review';
     default:
