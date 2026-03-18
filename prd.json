@@ -228,7 +228,7 @@
         "Typecheck passes"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "Burden calculation reuses the calculation engine \u2014 it's a calculation template like any other. The explanation feature makes wage buildups transparent to the estimator. Sample data includes 220 pre-loaded wage entries. Each burden component row should have an info icon explaining what that component is (e.g., 'FICA: Federal Insurance Contributions Act \u2014 employer's share of Social Security and Medicare taxes, currently 7.65% of gross wages')."
     },
     {

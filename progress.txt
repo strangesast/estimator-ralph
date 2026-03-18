@@ -34,6 +34,8 @@
 - `formatCurrency()` from `ui.js` for currency display in tables
 - `.form-row` CSS class for side-by-side form fields; `.form-section-label` for section dividers in modals
 - Sample data pattern: export a `loadSample*()` function + `SAMPLE_*` const array; wired to empty state "Load Sample Data" button
+- Engine-based computed fields: use `evaluateAll()` with FormulaDef arrays to compute derived values (e.g., burden calculation) — keeps all math in the engine, not hardcoded
+- Expandable row pattern: module-scoped `Set` tracks expanded row IDs; re-render table on toggle
 
 ---
 
@@ -99,4 +101,18 @@
   - Product spec attributes are optional — store only when CSV has the column or user fills the field
   - Sample data loads 110 materials across 11 trade categories (gypsum, framing, ceilings, fasteners, insulation, paint, flooring, concrete, doors, electrical, plumbing, HVAC, fire protection, waterproofing)
   - The `PURCHASE_UNITS` array serves as the dropdown options for the purchase unit select field
+---
+
+## 2026-03-18 - US-006
+- What was implemented: Wage rate catalog with explainable burden calculation — schema (trade, classification, base_rate, 7 burden components, computed burdened_rate), CSV import, 220 sample wage rates across 22 trades × 5 classifications × 2 divisions, searchable table UI with expandable per-row burden breakdowns computed via the calculation engine, add/edit/delete CRUD with immutable versioning, info icons explaining each burden component
+- Files changed: src/wage-rates.js (new), src/app.js (route wiring), src/styles.css (wage-table, burden-breakdown styles)
+- **Learnings for future iterations:**
+  - Burden calculation reuses the engine via `evaluateAll()` with FormulaDef arrays — no hardcoded math
+  - Each burden component is a named formula: input rates → intermediate dollar amounts → output burdened rate
+  - PERCENT inputs (fica_rate, suta_rate, etc.) use `is_percent: true` on FormulaDef — engine handles /100 conversion
+  - Health insurance is flat $/hr (not percentage-based) — handled as a regular input, not a percent input
+  - Expandable rows use a module-scoped `expandedRows` Set tracking which row IDs are open
+  - `computeBurden(wage)` returns full EvaluateAllResult with per-component explanations
+  - Sample data: 22 trades × 5 classifications × 2 divisions = 220 entries with division-specific SUTA rates and slight base rate adjustments for high-cost states (CA, NY)
+  - Info icon (ⓘ) uses `title` attribute for hover tooltip explaining each burden component
 ---
