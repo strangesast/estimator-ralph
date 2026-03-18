@@ -59,6 +59,10 @@
 - Cost Budget Accumulation: flat list of all cost line items from L&M Cost + Equip & Travel + All Other Cost
 - Cost Budget: summary grouped by division using FILTER/SORT pattern, totals per division
 - The `cb-` prefix is used for Cost Budget UI elements, `cba-` for accumulation toggle
+- Revenue Budget stored in `estimates` store keyed by `revenuebudget_{projectId}` — record has `crbData`, `rbaData`, `rbData` fields
+- Revenue Budget has 3 tiers: Cost for Revenue Budget (per-line markup) → Revenue Budget Accumulation (by division) → Revenue Budget (summary)
+- Default markup is 15% per cost line; overridable per division via `markupOverrides` parameter
+- The `rb-` prefix is used for Revenue Budget UI elements, `crb-` for cost-for-revenue, `rba-` for accumulation
 
 ---
 
@@ -289,4 +293,17 @@
   - The `cb-` prefix is used for Cost Budget element IDs, `cba-` toggle controls accumulation column visibility
   - Upstream data sources: `getLaborMaterialCostData()`, `getEquipTravelData()`, `getAllOtherCostData()` — all async
   - Percentages computed in render function using the `round2()` helper already in app.js
+---
+
+## 2026-03-18 - US-020
+- What was implemented: Revenue Budget module (`src/revenue-budget.js`) implementing three related sheets: Cost for Revenue Budget (2000 rows × 12 columns, maps each cost line to revenue with markup), Revenue Budget Accumulation (99 rows × 12 columns, aggregates by division), and Revenue Budget summary (100 rows × 7 columns, final summary with margins). Uses XLOOKUP + FILTER + SEQUENCE patterns from Cost Budget Accumulation data. Default 15% markup per cost line, overridable per division. Dependency graph integration via engine.js for formula traceability. Summary function with total cost, revenue, margin, and margin %. UI at `#/project/{id}/revenue-budget` with revenue summary card, budget-by-division table with totals row, accumulation table, cost-for-revenue detail table, column toggles for accumulation and detail views, recalculate button. Nav link added to project detail view.
+- Files changed: src/revenue-budget.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Revenue Budget follows the same 3-tier pattern as Cost Budget: detail → accumulation → summary
+  - Upstream data source is Cost Budget Accumulation rows (not raw L&M/ET/AOC data) — depends on Cost Budget being computed first
+  - Revenue = totalCost × (1 + markupPct / 100) per line item
+  - Margin = totalRevenue - totalCost; marginPct = margin / totalRevenue × 100
+  - Record stores three arrays: `crbData`, `rbaData`, `rbData` (compared to Cost Budget's `accumData`, `budgetData`)
+  - The `rb-` prefix is used for Revenue Budget element IDs, `crb-` for cost-for-revenue column toggle, `rba-` for accumulation column toggle
+  - `computeAndSave()` takes optional `markupOverrides` parameter (Record<string, number> keyed by division) for per-division markup customization
 ---

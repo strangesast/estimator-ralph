@@ -199,6 +199,22 @@ import {
   CB_HEADERS,
   isNumeric as isCbNumeric,
 } from './cost-budget.js';
+import {
+  getRevenueBudgetData,
+  getRevenueBudgetMeta,
+  computeAndSave as computeRevenueBudget,
+  getSummary as getRevenueBudgetSummary,
+  getRevenueBudgetFormulaInfo,
+  CRB_COLUMNS,
+  CRB_KEY_COLUMNS,
+  CRB_HEADERS,
+  RBA_COLUMNS,
+  RBA_KEY_COLUMNS,
+  RBA_HEADERS,
+  RB_COLUMNS,
+  RB_HEADERS,
+  isNumeric as isRbNumeric,
+} from './revenue-budget.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -489,6 +505,10 @@ async function renderProjectDetail(params) {
     renderProjectCostBudget(projectId);
     return;
   }
+  if (subRoute === 'revenue-budget') {
+    renderProjectRevenueBudget(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -529,6 +549,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/labor-material-cost" class="btn btn-secondary">L&amp;M Cost</a>
       <a href="#/project/${escapeHtml(projectId)}/other-costs" class="btn btn-secondary">Equip, Travel &amp; Other</a>
       <a href="#/project/${escapeHtml(projectId)}/cost-budget" class="btn btn-secondary">Cost Budget</a>
+      <a href="#/project/${escapeHtml(projectId)}/revenue-budget" class="btn btn-secondary">Revenue Budget</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -2271,6 +2292,200 @@ async function renderProjectCostBudget(projectId) {
     toggleBtn.addEventListener('click', () => {
       cbaShowAll = !cbaShowAll;
       renderProjectCostBudget(projectId);
+    });
+  }
+}
+
+/** Whether to show all columns or just key columns in revenue budget views. */
+let crbShowAll = false;
+let rbaShowAll = false;
+
+/**
+ * Render the Revenue Budget view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectRevenueBudget(projectId) {
+  renderMain(`<h2 class="view-title">Loading Revenue Budget...</h2>`);
+
+  const [project, costBudgetData] = await Promise.all([
+    getProject(projectId),
+    getCostBudgetData(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const accumRows = costBudgetData.accumRows || [];
+
+  // Check for upstream data
+  if (accumRows.length === 0) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">Revenue Budget &mdash; ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No cost data available</h3>
+        <p>Generate the Cost Budget first, then return here to calculate revenue.</p>
+        <a href="#/project/${escapeHtml(projectId)}/cost-budget" class="btn btn-primary">Go to Cost Budget</a>
+      </div>
+    `);
+    return;
+  }
+
+  // Compute revenue budget
+  const { crbRows, rbaRows, rbRows } = await computeRevenueBudget(projectId, accumRows, {}, 'user');
+  const summary = getRevenueBudgetSummary(rbRows);
+  const meta = await getRevenueBudgetMeta(projectId);
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${crbRows.length} cost-for-rev → ${rbaRows.length} accum → ${rbRows.length} budget rows | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Revenue Budget Summary table
+  const rbHeaderCells = RB_COLUMNS
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (RB_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let rbBodyHtml = '';
+  for (const row of rbRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = RB_COLUMNS.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isRbNumeric(col) && typeof val === 'number'
+        ? (col === 'marginPct' ? val.toFixed(1) + '%' : val.toFixed(2))
+        : String(val);
+      const cls = isRbNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    rbBodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Totals row
+  rbBodyHtml += `<tr style="font-weight:bold;border-top:2px solid var(--color-border)">
+    <td></td><td>TOTAL</td>
+    <td style="text-align:right">$${summary.totalCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalRevenue.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalMargin.toFixed(2)}</td>
+    <td style="text-align:right">${summary.marginPct.toFixed(1)}%</td>
+  </tr>`;
+
+  // Revenue Budget Accumulation table
+  const rbaCols = rbaShowAll ? RBA_COLUMNS : RBA_KEY_COLUMNS;
+  const rbaHeaderCells = rbaCols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (RBA_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let rbaBodyHtml = '';
+  for (const row of rbaRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = rbaCols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isRbNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isRbNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    rbaBodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Cost for Revenue Budget table
+  const crbCols = crbShowAll ? CRB_COLUMNS : CRB_KEY_COLUMNS;
+  const crbHeaderCells = crbCols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (CRB_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let crbBodyHtml = '';
+  for (const row of crbRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = crbCols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isRbNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isRbNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    crbBodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Percentages
+  const costPct = summary.totalRevenue > 0 ? round2((summary.totalCost / summary.totalRevenue) * 100) : 0;
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Revenue Budget &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="rb-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="rb-toggle-crb-cols">${crbShowAll ? 'Key Columns' : 'All Columns'} (Cost for Rev)</button>
+      <button class="btn btn-secondary" id="rb-toggle-rba-cols">${rbaShowAll ? 'Key Columns' : 'All Columns'} (Accum)</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Revenue Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Total Cost</td><td style="text-align:right">$${summary.totalCost.toFixed(2)}</td><td style="text-align:right">${costPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Total Revenue</td><td style="text-align:right">$${summary.totalRevenue.toFixed(2)}</td><td style="text-align:right">100%</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Margin</td><td style="text-align:right">$${summary.totalMargin.toFixed(2)}</td><td style="text-align:right">${summary.marginPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Divisions</td><td style="text-align:right">${summary.divisionCount}</td><td></td></tr>
+      </table>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Revenue Budget by Division (${rbRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${rbHeaderCells}</tr></thead>
+          <tbody>${rbBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Revenue Budget Accumulation (${rbaRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${rbaHeaderCells}</tr></thead>
+          <tbody>${rbaBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Cost for Revenue Budget (${crbRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${crbHeaderCells}</tr></thead>
+          <tbody>${crbBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `);
+
+  // Button handlers
+  const recalcBtn = document.getElementById('rb-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      renderProjectRevenueBudget(projectId);
+    });
+  }
+
+  const toggleCrbBtn = document.getElementById('rb-toggle-crb-cols');
+  if (toggleCrbBtn) {
+    toggleCrbBtn.addEventListener('click', () => {
+      crbShowAll = !crbShowAll;
+      renderProjectRevenueBudget(projectId);
+    });
+  }
+
+  const toggleRbaBtn = document.getElementById('rb-toggle-rba-cols');
+  if (toggleRbaBtn) {
+    toggleRbaBtn.addEventListener('click', () => {
+      rbaShowAll = !rbaShowAll;
+      renderProjectRevenueBudget(projectId);
     });
   }
 }
