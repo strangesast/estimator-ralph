@@ -1,0 +1,174 @@
+/**
+ * Main entry point and router for ExcelEstimates.
+ * Hash-based routing to swap views in the main content area.
+ */
+
+import { el, pageHeader, emptyState } from './ui.js';
+
+/**
+ * @typedef {Object} Route
+ * @property {string} path
+ * @property {string} label
+ * @property {string} section
+ * @property {(container: HTMLElement) => void} render
+ */
+
+// ===== Route Definitions =====
+/** @type {Route[]} */
+const routes = [
+  { path: '',            label: 'Home',                   section: 'main',     render: renderHome },
+  { path: 'projects',    label: 'Projects',               section: 'main',     render: renderPlaceholder },
+  { path: 'scopes',      label: 'Scope Definitions',      section: 'main',     render: renderPlaceholder },
+  { path: 'templates',   label: 'Calculation Templates',  section: 'main',     render: renderPlaceholder },
+  { path: 'cost-codes',  label: 'Cost Codes',             section: 'catalogs', render: renderPlaceholder },
+  { path: 'materials',   label: 'Material Codes',         section: 'catalogs', render: renderPlaceholder },
+  { path: 'wages',       label: 'Wage Calculator',        section: 'catalogs', render: renderPlaceholder },
+  { path: 'audit-log',   label: 'Audit Log',              section: 'tools',    render: renderPlaceholder },
+];
+
+/** @type {Record<string, string>} */
+const sectionLabels = {
+  main: 'Estimation',
+  catalogs: 'Catalogs',
+  tools: 'Tools',
+};
+
+// ===== Initialization =====
+
+/** Boot the application. */
+export function init() {
+  renderSidebar();
+  window.addEventListener('hashchange', onRouteChange);
+  onRouteChange();
+}
+
+// ===== Routing =====
+
+/** Get the current route path from the hash. */
+function currentPath() {
+  return (window.location.hash || '#/').replace(/^#\/?/, '');
+}
+
+/** Handle route changes. */
+function onRouteChange() {
+  const path = currentPath();
+  const route = routes.find((r) => r.path === path) || null;
+
+  // Update active sidebar link
+  document.querySelectorAll('.sidebar__link').forEach((link) => {
+    const href = link.getAttribute('href');
+    const linkPath = href ? href.replace(/^#\/?/, '') : '';
+    link.classList.toggle('sidebar__link--active', linkPath === path);
+  });
+
+  // Render view
+  const main = document.getElementById('main-content');
+  if (!main) return;
+  main.innerHTML = '';
+
+  if (route) {
+    route.render(main);
+  } else {
+    main.appendChild(
+      emptyState(
+        'Page not found',
+        'The page you are looking for does not exist. Use the navigation sidebar to find what you need.',
+      ),
+    );
+  }
+}
+
+// ===== Sidebar =====
+
+/** Render the navigation sidebar. */
+function renderSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  if (!sidebar) return;
+  sidebar.innerHTML = '';
+
+  // Group routes by section
+  /** @type {Record<string, Route[]>} */
+  const sections = {};
+  for (const route of routes) {
+    if (route.path === '') continue; // Home is not in sidebar nav list
+    const sec = route.section || 'main';
+    if (!sections[sec]) sections[sec] = [];
+    sections[sec].push(route);
+  }
+
+  // Home link
+  const homeLink = el('a', { className: 'sidebar__link', href: '#/' }, 'Home');
+  sidebar.appendChild(homeLink);
+
+  // Section groups
+  for (const [section, sectionRoutes] of Object.entries(sections)) {
+    const label = sectionLabels[section] || section;
+    sidebar.appendChild(el('div', { className: 'sidebar__section' }, label));
+    for (const route of sectionRoutes) {
+      sidebar.appendChild(
+        el('a', { className: 'sidebar__link', href: `#/${route.path}` }, route.label),
+      );
+    }
+  }
+}
+
+// ===== Views =====
+
+/**
+ * Render the home / welcome page.
+ * @param {HTMLElement} container
+ */
+function renderHome(container) {
+  const welcome = el('div', { className: 'welcome' },
+    el('h1', { className: 'welcome__heading' }, 'ExcelEstimates'),
+    el('p', { className: 'welcome__text' },
+      'A construction estimation tool built for estimators. Define scopes of work, configure calculation templates, and produce explainable cost estimates — all in your browser, no server required.',
+    ),
+    el('p', { className: 'welcome__text' },
+      'Get started by loading sample data to explore a complete working estimate, or create a new project from scratch.',
+    ),
+    el('div', { className: 'welcome__actions' },
+      el('button', {
+        className: 'btn btn--primary btn--lg',
+        id: 'load-sample-data',
+        onClick: () => {
+          // Sample data loading will be implemented in a later story
+          alert('Sample data loading will be available soon.');
+        },
+      }, 'Load Sample Data'),
+      el('a', {
+        className: 'btn btn--secondary btn--lg',
+        href: '#/projects',
+      }, 'View Projects'),
+    ),
+  );
+
+  container.appendChild(welcome);
+}
+
+/**
+ * Render a placeholder view for routes not yet implemented.
+ * @param {HTMLElement} container
+ */
+function renderPlaceholder(container) {
+  const path = currentPath();
+  const route = routes.find((r) => r.path === path);
+  const title = route ? route.label : 'Unknown';
+
+  container.appendChild(
+    pageHeader(title, `Manage your ${title.toLowerCase()}. This view will be built in an upcoming iteration.`),
+  );
+  container.appendChild(
+    emptyState(
+      `No ${title.toLowerCase()} yet`,
+      `${title} will appear here once created. Use the actions above to get started, or load sample data from the home page.`,
+    ),
+  );
+}
+
+// ===== Auto-init =====
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
