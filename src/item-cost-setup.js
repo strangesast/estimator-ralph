@@ -381,6 +381,28 @@ export function getFieldSources() {
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 /**
+ * Pure transformation of item cost data into the working format.
+ * Does NOT persist to IndexedDB. Used for deterministic recomputation.
+ *
+ * @param {Record<string, any>[]} itemCostRows - raw item cost rows
+ * @param {Record<string, any>[]} costCodes - cost code catalog data
+ * @param {Record<string, any>[]} wageEntries - wage calculator entries
+ * @returns {ItemCostSetupRow[]}
+ */
+export function transformItemCostsPure(itemCostRows, costCodes, wageEntries) {
+  const costCodeMap = buildCostCodeMap(costCodes);
+  const wageMap = buildWageMap(wageEntries);
+
+  /** @type {ItemCostSetupRow[]} */
+  const rows = [];
+  for (let i = 0; i < itemCostRows.length; i++) {
+    const row = transformRow(itemCostRows[i], i, costCodeMap, wageMap);
+    rows.push(row);
+  }
+  return rows;
+}
+
+/**
  * Run the full transformation of item cost data into the working format.
  * This is the main entry point — called when item cost CSV data changes.
  *

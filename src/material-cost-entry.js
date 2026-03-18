@@ -478,6 +478,39 @@ export async function saveMaterialCostEntries(projectId, rows, author = 'user', 
 }
 
 /**
+ * Pure initialization of material cost entries from Item Cost with Setup data.
+ * Does NOT persist to IndexedDB. Used for deterministic recomputation.
+ *
+ * @param {Record<string, any>[]} itemCostSetupRows
+ * @param {Record<string, any>[]} costCodes
+ * @param {Record<string, any>[]} materialCodes
+ * @param {Record<string, any>[]} wageEntries
+ * @returns {MaterialCostRow[]}
+ */
+export function initFromItemCostSetupPure(itemCostSetupRows, costCodes, materialCodes, wageEntries) {
+  const costCodeMap = buildCostCodeMap(costCodes);
+  const materialCodeMap = buildMaterialCodeMap(materialCodes);
+  const wageMap = buildWageMap(wageEntries);
+
+  /** @type {MaterialCostRow[]} */
+  const rows = [];
+  for (let i = 0; i < itemCostSetupRows.length; i++) {
+    const src = itemCostSetupRows[i];
+    const row = computeRow({
+      ...src,
+      rowIndex: i + 1,
+      wasteFactor: 1,
+      materialCode: '',
+      notes: '',
+    }, costCodeMap, materialCodeMap, wageMap);
+    rows.push(row);
+  }
+
+  evaluateFormulas(rows, costCodes, materialCodes, wageEntries);
+  return rows;
+}
+
+/**
  * Initialize material cost entries from Item Cost with Setup data.
  * @param {string} projectId
  * @param {Record<string, any>[]} itemCostSetupRows

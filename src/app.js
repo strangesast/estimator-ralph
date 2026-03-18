@@ -325,6 +325,7 @@ import {
   TASK_PRIORITIES,
   TASK_CATEGORIES,
 } from './tasks.js';
+import { recomputeFromVersion } from './recompute.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -5292,8 +5293,11 @@ async function renderVersionDetail(projectId, versionId) {
 
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="ev-restore-btn">Restore This Version</button>
-      <span class="text-muted" style="margin-left:var(--spacing-sm)">Overwrites current working data with this snapshot.</span>
+      <button class="btn btn-secondary" id="ev-recompute-btn">Recompute</button>
+      <span class="text-muted" style="margin-left:var(--spacing-sm)">Verify deterministic output by re-running the full calculation chain.</span>
     </div>
+
+    <div id="ev-recompute-result" style="margin-bottom:var(--spacing-md)"></div>
 
     <h3>Snapshot Data</h3>
     <table class="data-table">
@@ -5331,6 +5335,88 @@ async function renderVersionDetail(projectId, versionId) {
         renderVersionDetail(projectId, versionId);
       } catch (err) {
         alert('Error restoring version: ' + (err instanceof Error ? err.message : String(err)));
+      }
+    });
+  }
+
+  // Recompute button
+  const recomputeBtn = /** @type {HTMLButtonElement|null} */ (document.getElementById('ev-recompute-btn'));
+  if (recomputeBtn) {
+    recomputeBtn.addEventListener('click', async () => {
+      const resultDiv = document.getElementById('ev-recompute-result');
+      if (!resultDiv) return;
+
+      recomputeBtn.disabled = true;
+      recomputeBtn.textContent = 'Recomputing...';
+      resultDiv.innerHTML = `<div class="card"><p>Re-running full calculation chain using pinned catalog versions...</p></div>`;
+
+      try {
+        const result = await recomputeFromVersion(version);
+
+        if (result.identical) {
+          resultDiv.innerHTML = `
+            <div class="card" style="border-left:4px solid var(--color-success, #28a745)">
+              <h3 class="card-title" style="color:var(--color-success, #28a745)">Recomputation: Identical</h3>
+              <p>All ${result.totalCellsChecked.toLocaleString()} cells match. Output is byte-identical to the stored snapshot.</p>
+              <p class="text-muted">Completed in ${result.durationMs}ms.</p>
+            </div>`;
+        } else {
+          // Build summary table
+          const summaryRows = Object.entries(result.summary)
+            .filter(([, v]) => v.diffs > 0)
+            .map(([type, v]) => `<tr><td>${escapeHtml(getTypeLabel(type) || type)}</td><td>${v.checked.toLocaleString()}</td><td style="color:var(--color-danger, #dc3545)">${v.diffs.toLocaleString()}</td></tr>`)
+            .join('');
+
+          // Build diff detail table (first 100 diffs)
+          const diffSlice = result.diffs.slice(0, 100);
+          const diffRows = diffSlice.map((d) => `
+            <tr>
+              <td>${escapeHtml(getTypeLabel(d.dataType) || d.dataType)}</td>
+              <td>${d.rowIndex + 1}</td>
+              <td>${escapeHtml(d.field)}</td>
+              <td class="text-danger">${escapeHtml(d.originalValue != null ? String(d.originalValue) : '(empty)')}</td>
+              <td class="text-success">${escapeHtml(d.recomputedValue != null ? String(d.recomputedValue) : '(empty)')}</td>
+            </tr>`).join('');
+
+          resultDiv.innerHTML = `
+            <div class="card" style="border-left:4px solid var(--color-danger, #dc3545)">
+              <h3 class="card-title" style="color:var(--color-danger, #dc3545)">Recomputation: ${result.diffCount.toLocaleString()} Differences Found</h3>
+              <p>${result.totalCellsChecked.toLocaleString()} cells checked, ${result.diffCount.toLocaleString()} differ. Completed in ${result.durationMs}ms.</p>
+
+              <h4>Summary by Data Type</h4>
+              <table class="data-table">
+                <thead><tr><th>Data Type</th><th>Cells Checked</th><th>Differences</th></tr></thead>
+                <tbody>${summaryRows}</tbody>
+              </table>
+
+              <h4 style="margin-top:var(--spacing-md)">Differing Cells${result.diffCount > 100 ? ` (showing first 100 of ${result.diffCount.toLocaleString()})` : ''}</h4>
+              <div style="overflow-x:auto;max-height:400px;overflow-y:auto">
+                <table class="data-table">
+                  <thead><tr><th>Data Type</th><th>Row</th><th>Field</th><th>Original</th><th>Recomputed</th></tr></thead>
+                  <tbody>${diffRows}</tbody>
+                </table>
+              </div>
+            </div>`;
+        }
+
+        // Log the recompute event
+        await logAuditEvent(
+          'recompute_version',
+          'estimate_version',
+          projectId,
+          versionId,
+          version.author || 'system',
+          { identical: result.identical, diffCount: result.diffCount, durationMs: result.durationMs }
+        );
+      } catch (err) {
+        resultDiv.innerHTML = `
+          <div class="card" style="border-left:4px solid var(--color-danger, #dc3545)">
+            <h3 class="card-title" style="color:var(--color-danger, #dc3545)">Recomputation Error</h3>
+            <p>${escapeHtml(err instanceof Error ? err.message : String(err))}</p>
+          </div>`;
+      } finally {
+        recomputeBtn.disabled = false;
+        recomputeBtn.textContent = 'Recompute';
       }
     });
   }
