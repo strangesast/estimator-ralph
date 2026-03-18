@@ -281,7 +281,7 @@
         "Typecheck passes"
       ],
       "priority": 9,
-      "passes": false,
+      "passes": true,
       "notes": "This replaces the implicit sheet-to-sheet data flow in the Excel model. Example chains: Gypsum Cladding \u2192 Material Tax (adds sales tax to material cost). Travel \u2192 Equipment Depreciation. Labor \u2192 Labor/Burden Split (62/38 split). Configurers wire these up; estimators see the flow and understand what affects what. The flow diagram should label each edge with what value flows (e.g., 'MaterialSubtotal \u2192 $45,000'). Sample data includes pre-wired dependencies so users can see working examples."
     },
     {

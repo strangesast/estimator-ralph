@@ -42,6 +42,9 @@
 - Template editor uses wider modal (max-width: 780px) via `.tpl-modal` class override
 - Formula rows use `data-field`/`data-idx` attributes for DOM readback; line item rules use `data-lfield`/`data-lidx`
 - `previewFormulas(formulas)` runs evaluateAll with default input values to show live calculation preview
+- Cross-template dependency graph: `buildTemplateDependencyGraph()`, `getTemplateEvaluationOrder()`, `detectCycle()`, `getDownstreamTemplates()` in `calculation-dependencies.js`
+- SVG flow diagram pattern: use `document.createElementNS('http://www.w3.org/2000/svg', ...)` for SVG elements inside vanilla JS modules
+- Cast `getAllRecords()` return to specific types: `/** @type {MyType[]} */ (await getAllRecords(STORES.xxx))`
 
 ---
 
@@ -148,4 +151,16 @@
   - Live preview runs `evaluateAll()` on every formula input change for real-time feedback
   - Sample data: 8 templates covering material, labor, and equipment cost patterns across different trades
   - Inner functions (renderFormulas, renderLineItemRules, etc.) are closures inside showTemplateEditor that share the working `formulas` and `lineItemRules` arrays
+---
+
+## 2026-03-18 - US-009
+- What was implemented: Calculation dependencies module — wiring upstream template outputs to downstream template inputs. Includes: dependency CRUD (add/remove), cross-template evaluation ordering with topological sort, cycle detection with descriptive errors, downstream recalculation helper (`getDownstreamTemplates`), SVG flow diagram showing template relationships with labeled edges, sample dependency data generator, add dependency modal with cascading dropdowns (upstream → output formula, downstream → input formula)
+- Files changed: src/calculation-dependencies.js (new), src/app.js (route wiring + import), src/db.js (DB_VERSION 3, new `calculationDependencies` store), src/styles.css (dep-* CSS classes for diagram, table, modal)
+- **Learnings for future iterations:**
+  - SVG elements must be created with `document.createElementNS('http://www.w3.org/2000/svg', tag)` — regular `document.createElement` won't work for SVG
+  - TypeScript complains about `getAllRecords()` returning `Record<string, any>[]` — cast with `/** @type {MyType[]} */` JSDoc annotation
+  - Topological sort for cross-template ordering reuses the same DFS pattern as formula ordering in engine.js but operates on template IDs
+  - Cycle detection uses BFS from proposed downstream through existing dependents to check if it reaches the proposed upstream
+  - DB version bump (2→3) adds the new store; existing `onupgradeneeded` handles creating stores that don't exist
+---
 ---
