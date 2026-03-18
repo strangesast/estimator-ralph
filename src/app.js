@@ -5,10 +5,10 @@
 
 import { el, pageHeader, emptyState } from './ui.js';
 import { renderCostCodes } from './cost-codes.js';
-import { renderMaterialCodes } from './material-codes.js';
-import { renderWageRates } from './wage-rates.js';
-import { renderScopeDefinitions } from './scope-definitions.js';
-import { renderCalculationTemplates } from './calculation-templates.js';
+import { renderMaterialCodes, loadSampleMaterialCodes } from './material-codes.js';
+import { renderWageRates, loadSampleWageRates } from './wage-rates.js';
+import { renderScopeDefinitions, loadSampleScopeDefinitions } from './scope-definitions.js';
+import { renderCalculationTemplates, loadSampleCalculationTemplates } from './calculation-templates.js';
 import { renderCalculationDependencies } from './calculation-dependencies.js';
 import { renderProjects, renderProjectOverview, renderScopeSelection, renderStagePlaceholder } from './projects.js';
 import { renderTakeoffImport } from './takeoff-import.js';
@@ -51,6 +51,7 @@ const routes = [
   { path: 'wages',       label: 'Wage Calculator',        section: 'catalogs', render: renderWageRates },
   { path: 'estimate-templates', label: 'Estimate Templates', section: 'tools', render: renderEstimateTemplates },
   { path: 'audit-log',   label: 'Audit Log',              section: 'tools',    render: renderAuditLog },
+  { path: 'sample-data', label: 'Sample Data',            section: 'tools',    render: renderSampleData },
 ];
 
 /** @type {Record<string, string>} */
@@ -263,10 +264,7 @@ function renderHome(container) {
       el('button', {
         className: 'btn btn--primary btn--lg',
         id: 'load-sample-data',
-        onClick: () => {
-          // Sample data loading will be implemented in a later story
-          alert('Sample data loading will be available soon.');
-        },
+        onClick: () => loadAllSampleData(container),
       }, 'Load Sample Data'),
       el('a', {
         className: 'btn btn--secondary btn--lg',
@@ -276,6 +274,95 @@ function renderHome(container) {
   );
 
   container.appendChild(welcome);
+}
+
+/**
+ * Load all sample data — calculation templates, scope definitions, catalogs.
+ * @param {HTMLElement} container - Parent container for status messages.
+ */
+async function loadAllSampleData(container) {
+  const btn = document.getElementById('load-sample-data');
+  if (btn) {
+    btn.setAttribute('disabled', 'true');
+    btn.textContent = 'Loading…';
+  }
+  try {
+    await loadSampleCalculationTemplates();
+    await loadSampleScopeDefinitions();
+    await loadSampleMaterialCodes();
+    await loadSampleWageRates();
+
+    if (btn) {
+      btn.textContent = 'Sample Data Loaded ✓';
+    }
+    const msg = el('p', { className: 'welcome__text', style: { color: 'var(--color-success)', marginTop: 'var(--space-sm)' } },
+      'Sample data loaded successfully — 15 calculation templates, 7 scope definitions, material codes, and wage rates. Explore Calculation Templates or create a project to get started.',
+    );
+    const actions = container.querySelector('.welcome__actions');
+    if (actions && actions.parentNode) {
+      actions.parentNode.insertBefore(msg, actions.nextSibling);
+    }
+  } catch (err) {
+    if (btn) {
+      btn.removeAttribute('disabled');
+      btn.textContent = 'Load Sample Data';
+    }
+    const errMsg = el('p', { className: 'welcome__text', style: { color: 'var(--color-danger)' } },
+      `Error loading sample data: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    container.appendChild(errMsg);
+  }
+}
+
+/**
+ * Render the #/sample-data page with load button and template listing.
+ * @param {HTMLElement} container
+ */
+function renderSampleData(container) {
+  container.appendChild(
+    pageHeader('Sample Data',
+      'Load pre-built calculation templates, scope definitions, and catalog data. These seed templates let estimators start working immediately and serve as references for configurers building custom templates.',
+    ),
+  );
+
+  const loadBtn = el('button', {
+    className: 'btn btn--primary',
+    onClick: async () => {
+      loadBtn.setAttribute('disabled', 'true');
+      loadBtn.textContent = 'Loading…';
+      try {
+        await loadSampleCalculationTemplates();
+        await loadSampleScopeDefinitions();
+        await loadSampleMaterialCodes();
+        await loadSampleWageRates();
+        loadBtn.textContent = 'Sample Data Loaded ✓';
+        const note = el('p', { style: { color: 'var(--color-success)', marginTop: 'var(--space-sm)' } },
+          'All sample data loaded successfully.',
+        );
+        if (loadBtn.parentNode) loadBtn.parentNode.appendChild(note);
+      } catch (err) {
+        loadBtn.removeAttribute('disabled');
+        loadBtn.textContent = 'Load Sample Data';
+        const note = el('p', { style: { color: 'var(--color-danger)', marginTop: 'var(--space-sm)' } },
+          `Error: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        if (loadBtn.parentNode) loadBtn.parentNode.appendChild(note);
+      }
+    },
+  }, 'Load All Sample Data');
+
+  container.appendChild(
+    el('div', { className: 'card', style: { padding: 'var(--space-lg)' } },
+      el('h3', {}, 'What gets loaded'),
+      el('ul', { style: { marginTop: 'var(--space-sm)' } },
+        el('li', {}, '15 calculation templates — Gypsum Cladding, Metal Framing, Acoustical Ceiling Tiles, Interior Paint, Concrete Flatwork, Insulation, Interior Demolition, Drywall Finishing, Sound Mat, Wage Burden Calculator, Material Tax, Labor/Burden Split, Equipment Rental, Travel'),
+        el('li', {}, '7 scope definitions — Gypsum Underlayment, Metal Framing, Drywall & Finishing, Acoustical Ceilings, Interior Demolition, Sound Mat, Equipment & Travel'),
+        el('li', {}, 'Material codes catalog'),
+        el('li', {}, 'Wage rates catalog'),
+      ),
+      el('div', { style: { marginTop: 'var(--space-md)' } }, loadBtn),
+    ),
+  );
 }
 
 /**

@@ -79,6 +79,22 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     takeoff_categories: ['demolition', 'removal', 'disposal'],
     default_calculation_templates: ['demo-labor', 'demo-equipment'],
   },
+  {
+    code: 'sound-mat',
+    name: 'Sound Mat',
+    description: 'Acoustic sound mat installation for floor assemblies. Includes mat material and adhesive for noise isolation between floors.',
+    category: 'Interiors',
+    takeoff_categories: ['acoustical', 'sound-mat', 'flooring'],
+    default_calculation_templates: ['sound-mat-material'],
+  },
+  {
+    code: 'equipment-travel',
+    name: 'Equipment & Travel',
+    description: 'Equipment rental, mobilization, and crew travel costs. Covers daily rental rates, vehicle mileage, and per diem allowances.',
+    category: 'General',
+    takeoff_categories: ['equipment', 'travel', 'mobilization'],
+    default_calculation_templates: ['equip-rental', 'travel'],
+  },
 ];
 
 /**

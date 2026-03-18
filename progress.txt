@@ -86,6 +86,9 @@
 - `estimateTemplates` store (DB_VERSION 9) stores reusable estimate templates with `templateData` (scopes, calcs, catalog pins)
 - `createEstimateTemplate()` / `applyTemplate()` / `cloneProject()` from `estimate-templates.js`
 - Project creation supports 3 modes: blank, from template, clone — mode tabs in create modal via `.proj-mode-tab` CSS
+- Sample data route: `#/sample-data` — `renderSampleData()` in `app.js`; under `tools` section in sidebar
+- `loadAllSampleData()` in app.js orchestrates all sample loaders (templates, scopes, material codes, wage rates)
+- Home page "Load Sample Data" button calls `loadAllSampleData()` directly — no longer a placeholder
 
 ---
 
@@ -428,4 +431,15 @@
   - Takeoff record data is stored in `STORES.records` with `data` field containing parsed CSV fields (area_designation_1, plan_name, etc.)
   - `source_record_id` on stored line items links back to original takeoff records for data enrichment
   - FNV-1a hash function added locally since the one in db.js is for content-addressed line items
+---
+
+## 2026-03-18 - US-028
+- What was implemented: Added 7 new seed calculation templates (Sound Mat, Wage Burden Calculator, Material Tax, Labor/Burden Split, Equipment Rental, Travel) to the existing 8, for a total of 15. Added 2 scope definitions (Sound Mat, Equipment & Travel). Wired up the home page "Load Sample Data" button and created a dedicated #/sample-data route.
+- Files changed: src/calculation-templates.js, src/scope-definitions.js, src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Seed templates follow the FormulaDef structure: inputs (expression='0', default_value for preview), intermediates (computed), outputs (feed line item rules)
+  - Downstream dependency templates (Material Tax, Labor/Burden Split) take an upstream output as an input formula — wired via calculation-dependencies
+  - Wage Burden Calculator has no line_item_rules — it's a utility template whose output (BurdenedRate) feeds other templates
+  - PERCENT inputs: set `is_percent: true` — engine divides by 100 before arithmetic
+  - `loadAllSampleData()` in app.js orchestrates all loaders in sequence; each loader clears its store first
 ---

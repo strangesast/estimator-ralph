@@ -624,7 +624,7 @@
         "Typecheck passes"
       ],
       "priority": 28,
-      "passes": false,
+      "passes": true,
       "notes": "These seed templates replace the hardcoded JS modules (mce-formulas.js, equip-travel.js, etc.). Same formulas, but now stored as data that configurers can inspect, modify, and version. These are loaded by the 'Load Sample Data' button. A configurer should be able to open any seed template in the template builder, see how it's constructed, and use it as a reference for building their own. Each seed template should have a description explaining what it calculates and when to use it."
     },
     {

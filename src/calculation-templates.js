@@ -72,7 +72,7 @@ const ITEM_TYPE_CHIP_CLASS = {
 };
 
 // ============================================================
-// Sample Data — 8 pre-built templates
+// Sample Data — 15 pre-built templates
 // ============================================================
 
 /** @type {CalculationTemplate[]} */
@@ -235,6 +235,112 @@ const SAMPLE_TEMPLATES = [
       { item_name: 'Finishing Labor', cost_code: '09-2900', account_group: 'Direct Labor', item_type: 'LABOR', output_mappings: { quantity_formula: 'LaborHours', unit_rate_formula: 'LaborRate' } },
     ],
   },
+  {
+    id: '', name: 'Sound Mat',
+    description: 'Acoustic sound mat material calculation. Computes rolls or sheets required from floor area and mat coverage, applies waste factor, and produces a material line item.',
+    version: 1, is_active: true,
+    applicable_scope_categories: ['Interiors'],
+    formulas: [
+      { name: 'FloorArea', expression: '0', classification: 'input', human_description: 'Total floor area to cover with sound mat', unit_of_measure: 'SF', default_value: 2000, source: 'takeoff-record' },
+      { name: 'MatCoverage', expression: '0', classification: 'input', human_description: 'Square feet covered per roll/sheet of mat', unit_of_measure: 'SF/roll', default_value: 100, source: 'user-entered' },
+      { name: 'WastePercent', expression: '0', classification: 'input', human_description: 'Waste factor as a percentage', unit_of_measure: '%', default_value: 5, is_percent: true, source: 'user-entered' },
+      { name: 'MatUnitCost', expression: '0', classification: 'input', human_description: 'Cost per roll/sheet of sound mat', unit_of_measure: '$', default_value: 45.00, source: 'catalog-lookup' },
+      { name: 'RollsRequired', expression: 'CEIL(FloorArea / MatCoverage)', classification: 'intermediate', human_description: 'Rolls needed = floor area / mat coverage, rounded up', unit_of_measure: 'rolls', source: 'calculated' },
+      { name: 'RollsWithWaste', expression: 'CEIL(RollsRequired * (1 + WastePercent))', classification: 'intermediate', human_description: 'Rolls after adding waste factor, rounded up', unit_of_measure: 'rolls', source: 'calculated' },
+      { name: 'MaterialCost', expression: 'RollsWithWaste * MatUnitCost', classification: 'output', human_description: 'Total sound mat cost = rolls with waste × unit cost', unit_of_measure: '$', source: 'calculated' },
+    ],
+    line_item_rules: [
+      { item_name: 'Sound Mat', cost_code: '09-8400', account_group: 'Direct Material', item_type: 'MATERIAL', output_mappings: { quantity_formula: 'RollsWithWaste', unit_rate_formula: 'MatUnitCost', waste_factor_formula: 'WastePercent' } },
+    ],
+  },
+  {
+    id: '', name: 'Wage Burden Calculator',
+    description: 'Computes a fully burdened wage rate from a base hourly rate and statutory/benefit burden components (FICA, FUTA, SUTA, workers comp, health insurance, pension). Used to derive the loaded labor rate for downstream labor cost calculations.',
+    version: 1, is_active: true,
+    applicable_scope_categories: ['General'],
+    formulas: [
+      { name: 'BaseRate', expression: '0', classification: 'input', human_description: 'Base hourly wage rate', unit_of_measure: '$/hr', default_value: 35.00, source: 'catalog-lookup' },
+      { name: 'FICA_Rate', expression: '0', classification: 'input', human_description: 'FICA tax rate (employer share)', unit_of_measure: '%', default_value: 7.65, is_percent: true, source: 'user-entered' },
+      { name: 'FUTA_Rate', expression: '0', classification: 'input', human_description: 'Federal unemployment tax rate', unit_of_measure: '%', default_value: 0.6, is_percent: true, source: 'user-entered' },
+      { name: 'SUTA_Rate', expression: '0', classification: 'input', human_description: 'State unemployment tax rate', unit_of_measure: '%', default_value: 2.7, is_percent: true, source: 'user-entered' },
+      { name: 'WorkersComp_Rate', expression: '0', classification: 'input', human_description: 'Workers compensation insurance rate', unit_of_measure: '%', default_value: 8.5, is_percent: true, source: 'user-entered' },
+      { name: 'HealthInsurance', expression: '0', classification: 'input', human_description: 'Hourly health insurance cost per worker', unit_of_measure: '$/hr', default_value: 4.50, source: 'user-entered' },
+      { name: 'Pension', expression: '0', classification: 'input', human_description: 'Hourly pension/401k contribution per worker', unit_of_measure: '$/hr', default_value: 1.75, source: 'user-entered' },
+      { name: 'FICA', expression: 'BaseRate * FICA_Rate', classification: 'intermediate', human_description: 'FICA cost = base rate × FICA rate', unit_of_measure: '$/hr', source: 'calculated' },
+      { name: 'FUTA', expression: 'BaseRate * FUTA_Rate', classification: 'intermediate', human_description: 'FUTA cost = base rate × FUTA rate', unit_of_measure: '$/hr', source: 'calculated' },
+      { name: 'SUTA', expression: 'BaseRate * SUTA_Rate', classification: 'intermediate', human_description: 'SUTA cost = base rate × SUTA rate', unit_of_measure: '$/hr', source: 'calculated' },
+      { name: 'WorkersComp', expression: 'BaseRate * WorkersComp_Rate', classification: 'intermediate', human_description: 'Workers comp cost = base rate × workers comp rate', unit_of_measure: '$/hr', source: 'calculated' },
+      { name: 'TotalBurden', expression: 'FICA + FUTA + SUTA + WorkersComp + HealthInsurance + Pension', classification: 'intermediate', human_description: 'Total burden = sum of all burden components', unit_of_measure: '$/hr', source: 'calculated' },
+      { name: 'BurdenedRate', expression: 'BaseRate + TotalBurden', classification: 'output', human_description: 'Fully burdened rate = base rate + total burden', unit_of_measure: '$/hr', source: 'calculated' },
+    ],
+    line_item_rules: [],
+  },
+  {
+    id: '', name: 'Material Tax',
+    description: 'Calculates sales tax on material subtotals. Designed as a downstream dependency — receives MaterialSubtotal from an upstream material calculation and applies the tax rate. Produces a tax line item.',
+    version: 1, is_active: true,
+    applicable_scope_categories: ['General'],
+    formulas: [
+      { name: 'MaterialSubtotal', expression: '0', classification: 'input', human_description: 'Material subtotal from upstream calculation', unit_of_measure: '$', default_value: 5000.00, source: 'calculated' },
+      { name: 'TaxRate', expression: '0', classification: 'input', human_description: 'Sales tax rate', unit_of_measure: '%', default_value: 7.5, is_percent: true, source: 'user-entered' },
+      { name: 'TaxAmount', expression: 'MaterialSubtotal * TaxRate', classification: 'intermediate', human_description: 'Tax amount = material subtotal × tax rate', unit_of_measure: '$', source: 'calculated' },
+      { name: 'TotalWithTax', expression: 'MaterialSubtotal + TaxAmount', classification: 'output', human_description: 'Total with tax = material subtotal + tax amount', unit_of_measure: '$', source: 'calculated' },
+    ],
+    line_item_rules: [
+      { item_name: 'Material Sales Tax', cost_code: '01-5100', account_group: 'Tax & Insurance', item_type: 'OVERHEAD', output_mappings: { quantity_formula: 'MaterialSubtotal', unit_rate_formula: 'TaxRate' } },
+    ],
+  },
+  {
+    id: '', name: 'Labor/Burden Split',
+    description: 'Splits total labor cost into a labor share and burden share for reporting and budgeting. Designed as a downstream dependency — receives TotalLaborCost from an upstream labor calculation.',
+    version: 1, is_active: true,
+    applicable_scope_categories: ['General'],
+    formulas: [
+      { name: 'TotalLaborCost', expression: '0', classification: 'input', human_description: 'Total labor cost from upstream calculation', unit_of_measure: '$', default_value: 10000.00, source: 'calculated' },
+      { name: 'LaborSharePercent', expression: '0', classification: 'input', human_description: 'Percentage allocated to direct labor', unit_of_measure: '%', default_value: 62, is_percent: true, source: 'user-entered' },
+      { name: 'LaborShare', expression: 'TotalLaborCost * LaborSharePercent', classification: 'output', human_description: 'Direct labor portion = total labor cost × labor share %', unit_of_measure: '$', source: 'calculated' },
+      { name: 'BurdenShare', expression: 'TotalLaborCost * (1 - LaborSharePercent)', classification: 'output', human_description: 'Burden portion = total labor cost × (100% − labor share %)', unit_of_measure: '$', source: 'calculated' },
+    ],
+    line_item_rules: [
+      { item_name: 'Direct Labor', cost_code: '01-3100', account_group: 'Direct Labor', item_type: 'LABOR', output_mappings: { quantity_formula: 'LaborShare' } },
+      { item_name: 'Labor Burden', cost_code: '01-3200', account_group: 'Labor Burden', item_type: 'OVERHEAD', output_mappings: { quantity_formula: 'BurdenShare' } },
+    ],
+  },
+  {
+    id: '', name: 'Equipment Rental',
+    description: 'Equipment rental cost from daily rate and duration. Produces an equipment line item for rental charges.',
+    version: 1, is_active: true,
+    applicable_scope_categories: ['General', 'Site Work'],
+    formulas: [
+      { name: 'DailyRate', expression: '0', classification: 'input', human_description: 'Daily equipment rental rate', unit_of_measure: '$/day', default_value: 250.00, source: 'user-entered' },
+      { name: 'DaysOnSite', expression: '0', classification: 'input', human_description: 'Number of days equipment is needed on site', unit_of_measure: 'days', default_value: 10, source: 'user-entered' },
+      { name: 'RentalCost', expression: 'DailyRate * DaysOnSite', classification: 'output', human_description: 'Total rental cost = daily rate × days on site', unit_of_measure: '$', source: 'calculated' },
+    ],
+    line_item_rules: [
+      { item_name: 'Equipment Rental', cost_code: '01-5400', account_group: 'Direct Equipment', item_type: 'EQUIPMENT', output_mappings: { quantity_formula: 'DaysOnSite', unit_rate_formula: 'DailyRate' } },
+    ],
+  },
+  {
+    id: '', name: 'Travel',
+    description: 'Travel cost calculation including vehicle mileage and per diem for crew. Computes mileage cost from trips and distance, and per diem from crew size and days. Produces two line items: Vehicle Mileage and Per Diem.',
+    version: 1, is_active: true,
+    applicable_scope_categories: ['General', 'Site Work'],
+    formulas: [
+      { name: 'MilesPerTrip', expression: '0', classification: 'input', human_description: 'One-way miles per trip to job site', unit_of_measure: 'miles', default_value: 45, source: 'user-entered' },
+      { name: 'Trips', expression: '0', classification: 'input', human_description: 'Number of round trips', unit_of_measure: 'trips', default_value: 20, source: 'user-entered' },
+      { name: 'MileageRate', expression: '0', classification: 'input', human_description: 'Reimbursement rate per mile', unit_of_measure: '$/mile', default_value: 0.67, source: 'user-entered' },
+      { name: 'PerDiem', expression: '0', classification: 'input', human_description: 'Daily per diem allowance per person', unit_of_measure: '$/day', default_value: 75.00, source: 'user-entered' },
+      { name: 'DaysOnSite', expression: '0', classification: 'input', human_description: 'Number of days on site', unit_of_measure: 'days', default_value: 10, source: 'user-entered' },
+      { name: 'CrewSize', expression: '0', classification: 'input', human_description: 'Number of crew members', unit_of_measure: 'persons', default_value: 4, source: 'user-entered' },
+      { name: 'MileageCost', expression: 'MilesPerTrip * 2 * Trips * MileageRate', classification: 'output', human_description: 'Mileage cost = miles per trip × 2 (round trip) × trips × rate per mile', unit_of_measure: '$', source: 'calculated' },
+      { name: 'PerDiemCost', expression: 'PerDiem * DaysOnSite * CrewSize', classification: 'output', human_description: 'Per diem cost = daily allowance × days on site × crew size', unit_of_measure: '$', source: 'calculated' },
+      { name: 'TotalTravel', expression: 'MileageCost + PerDiemCost', classification: 'output', human_description: 'Total travel cost = mileage cost + per diem cost', unit_of_measure: '$', source: 'calculated' },
+    ],
+    line_item_rules: [
+      { item_name: 'Vehicle Mileage', cost_code: '01-5500', account_group: 'Travel', item_type: 'TRAVEL', output_mappings: { quantity_formula: 'Trips', unit_rate_formula: 'MileageRate' } },
+      { item_name: 'Per Diem', cost_code: '01-5600', account_group: 'Travel', item_type: 'TRAVEL', output_mappings: { quantity_formula: 'DaysOnSite', unit_rate_formula: 'PerDiem' } },
+    ],
+  },
 ];
 
 // ============================================================
@@ -259,7 +365,7 @@ export async function loadSampleCalculationTemplates() {
     await putRecord(STORES.calculationTemplates, { ...tpl, id: undefined });
   }
   const all = await getAllRecords(STORES.calculationTemplates);
-  await createCatalogVersion('calculationTemplates', all, 'system', 'Loaded 8 sample calculation templates');
+  await createCatalogVersion('calculationTemplates', all, 'system', `Loaded ${all.length} sample calculation templates`);
   await logAuditEvent('sample-load', 'calculationTemplates', '', null, 'system', { count: all.length });
 }
 
