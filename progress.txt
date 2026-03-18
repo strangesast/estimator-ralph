@@ -1,5 +1,7 @@
 ## Codebase Patterns
 - Vanilla JS with ES modules, no build step — served as static files
+- Proposal stored in `estimates` store keyed by `proposal_{projectId}`, uses `prop-` prefix for UI elements
+- Print-friendly CSS uses `@media print` with `.no-print` class to hide non-printable elements, `.proposal-printable` shown only in print
 - TypeScript used only for type checking via `npx tsc --noEmit --project jsconfig.json`
 - Use `Record<string, any>` in JSDoc instead of `object` to avoid TS strict mode errors
 - Hash-based routing: views at `#/route-name`, parsed in `src/app.js`
@@ -67,6 +69,9 @@
 - DR Estimate stored in `estimates` store keyed by `drestimate_{projectId}`, uses `dr-` prefix for UI elements
 - FP Estimate stored in `estimates` store keyed by `fpestimate_{projectId}`, uses `fp-` prefix for UI elements
 - FP Estimate extends DR pattern with revenue/margin analysis, bid pricing, overhead allocation — cross-refs Cost Budget + Revenue Budget
+- EF Estimate stored in `estimates` store keyed by `efestimate_{projectId}`, uses `ef-` prefix for UI elements
+- EF Estimate extends FP pattern with escalation, risk, insurance, bond, tax, labor productivity, DR/FP cross-refs, cumulative cost tracking
+- EF Estimate uses virtualized grid (`mountEFVirtualGrid`) for 2426+ rows — same pattern as Floor Qty Calc
 
 ---
 
@@ -337,4 +342,30 @@
   - The `fp-` prefix is used for FP Estimate element IDs and data-action attributes
   - `isPctColumn()` helper used for percentage formatting in detail table — separates display logic from numeric check
   - Upstream dependencies: MCE (required), scopes/wages (optional enrichment), Cost Budget + Revenue Budget (optional cross-ref)
+---
+
+## 2026-03-18 - US-023
+- What was implemented: EF Estimate module (`src/ef-estimate.js`) implementing 'EF Estimate': 2426 rows × 150 columns, 537 formulas (128 cross-sheet refs). The most detailed estimate sheet combining data from all upstream sources. Features: full line-item detail with 150 columns covering labor/material/cost breakdowns, escalation (default 3%), risk analysis (default 5%), insurance/bond/tax calculations, labor productivity metrics (crew size, hours, duration), DR and FP estimate cross-references with variance tracking, earned value/CPI metrics, weight factors and cumulative cost tracking, material waste and labor burden breakdowns. Dependency graph integration via engine.js for formula traceability. Virtualized grid rendering (`mountEFVirtualGrid`) for 2426+ rows using ROW_HEIGHT=32px, OVERSCAN=5. Summary with totals including escalation, risk, and management reserve. Division summary with final estimate column. UI at `#/project/{id}/ef-estimate` with summary card, division table, virtualized detail grid, recalculate button, column toggle (key 15 vs all 150).
+- Files changed: src/ef-estimate.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - EF Estimate stored in `estimates` store keyed by `efestimate_{projectId}` — single `data` array (same pattern as DR/FP)
+  - EF extends FP with: escalation, risk analysis, insurance/bond/tax, labor productivity, DR/FP cross-refs, cumulative tracking
+  - Virtualized grid used for EF due to 2426+ rows — same pattern as Floor Qty Calc's `mountFQCGrid()`
+  - DR/FP cross-refs: lookup by accountingCode for variance analysis (drVariance = totalCost - drCost)
+  - The `ef-` prefix is used for EF Estimate element IDs and data-action attributes
+  - Upstream dependencies: MCE (required), scopes/wages (optional), Cost Budget + Revenue Budget + DR + FP (optional cross-refs)
+  - Final estimate = escalatedCost + riskAmount + managementReserve + insurance + bond + tax
+---
+
+## 2026-03-18 - US-024
+- What was implemented: Proposal module (`src/proposal.js`) implementing 'Proposal' sheet: 199 rows × 85 columns, 138 formulas, 84 cross-refs. Pulls from FP Estimate, Cost Budget, Revenue Budget, and Scopes to generate client-facing proposal. Features: section-based grouping (Labor, Materials, Equipment, Travel, Other/Division), division and section aggregates, markup/contingency/overhead/tax calculations, revenue and margin cross-refs from Revenue Budget, printable proposal view with section breakdowns and signature block. Print-friendly CSS via `@media print` hides app chrome and shows formatted `.proposal-printable` section. UI at `#/project/{id}/proposal` with summary cards (by section and division), detail table with column toggle, recalculate button, and print button. Dependency graph integration via engine.js for formula traceability.
+- Files changed: src/proposal.js (new), src/app.js, src/styles.css, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Proposal stored in `estimates` store keyed by `proposal_{projectId}` — single `data` array (same pattern as DR/FP/EF)
+  - Print-friendly CSS: use `.no-print` class on elements to hide in print, `.proposal-printable` div shown only via `@media print`
+  - `window.print()` triggered from a button click — no custom print dialog needed
+  - Section classification: costType drives section grouping (LABOR → Labor, MATERIAL → Materials, etc.), fallback to division name
+  - The `prop-` prefix is used for Proposal element IDs and data-action attributes
+  - Upstream dependency: FP Estimate (required); Cost Budget + Revenue Budget + Scopes (optional enrichment)
+  - `page-break-inside: avoid` on proposal sections prevents splitting a section across pages
 ---

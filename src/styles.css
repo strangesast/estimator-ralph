@@ -467,3 +467,173 @@ body {
   padding: 0;
   border: none;
 }
+
+/* ─── Proposal printable styles ───────────────────────────────────────────── */
+
+.proposal-printable {
+  display: none;
+}
+
+.proposal-header {
+  text-align: center;
+  margin-bottom: var(--spacing-lg);
+}
+
+.proposal-header h1 {
+  font-size: 2rem;
+  margin-bottom: var(--spacing-md);
+  color: var(--color-text);
+}
+
+.proposal-meta-table {
+  margin: 0 auto;
+  border-collapse: collapse;
+}
+
+.proposal-meta-table td {
+  padding: var(--spacing-xs) var(--spacing-md);
+  text-align: left;
+}
+
+.proposal-section {
+  margin-bottom: var(--spacing-lg);
+  page-break-inside: avoid;
+}
+
+.proposal-section-title {
+  font-size: var(--font-size-lg);
+  border-bottom: 2px solid var(--color-text);
+  padding-bottom: var(--spacing-xs);
+  margin-bottom: var(--spacing-sm);
+}
+
+.proposal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.proposal-table th,
+.proposal-table td {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.proposal-table th {
+  font-weight: 600;
+  border-bottom: 2px solid var(--color-border);
+}
+
+.proposal-section-total td {
+  border-top: 2px solid var(--color-text);
+  padding-top: var(--spacing-sm);
+}
+
+.proposal-totals {
+  margin-top: var(--spacing-xl);
+  page-break-inside: avoid;
+}
+
+.proposal-totals-table {
+  width: 50%;
+  margin-left: auto;
+  border-collapse: collapse;
+}
+
+.proposal-totals-table td {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.proposal-grand-total td {
+  border-top: 2px solid var(--color-text);
+  font-size: var(--font-size-lg);
+  padding-top: var(--spacing-sm);
+}
+
+.proposal-footer {
+  margin-top: var(--spacing-xl);
+  page-break-inside: avoid;
+}
+
+.proposal-footer p {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  margin-bottom: var(--spacing-lg);
+}
+
+.proposal-signature {
+  display: flex;
+  gap: var(--spacing-xl);
+  margin-top: var(--spacing-xl);
+}
+
+.proposal-sig-line {
+  flex: 1;
+}
+
+.sig-line {
+  border-bottom: 1px solid var(--color-text);
+  height: 40px;
+  margin-bottom: var(--spacing-xs);
+}
+
+.proposal-sig-line p {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* ─── Print styles ────────────────────────────────────────────────────────── */
+
+@media print {
+  body {
+    background: white;
+    margin: 0;
+    padding: 0;
+  }
+
+  .sidebar,
+  .no-print,
+  .nav-link,
+  .toolbar,
+  .view-header {
+    display: none !important;
+  }
+
+  .main-content {
+    margin: 0;
+    padding: 20px;
+    width: 100%;
+  }
+
+  .card.no-print {
+    display: none !important;
+  }
+
+  .proposal-printable {
+    display: block !important;
+  }
+
+  .proposal-header h1 {
+    font-size: 24pt;
+  }
+
+  .proposal-table,
+  .proposal-totals-table,
+  .proposal-meta-table {
+    font-size: 10pt;
+  }
+
+  .proposal-section {
+    page-break-inside: avoid;
+  }
+
+  .proposal-footer {
+    page-break-before: auto;
+  }
+
+  @page {
+    margin: 1in;
+  }
+}

@@ -254,6 +254,19 @@ import {
   isPctColumn as isEfPctColumn,
   mountEFVirtualGrid,
 } from './ef-estimate.js';
+import {
+  getProposalData,
+  getProposalMeta,
+  computeAndSave as computeProposal,
+  getSummary as getProposalSummary,
+  getSectionSummary as getProposalSectionSummary,
+  getDivisionSummary as getProposalDivisionSummary,
+  PROPOSAL_COLUMNS,
+  PROPOSAL_KEY_COLUMNS,
+  PROPOSAL_HEADERS,
+  isNumeric as isProposalNumeric,
+  isPctColumn as isProposalPctColumn,
+} from './proposal.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -560,6 +573,10 @@ async function renderProjectDetail(params) {
     renderProjectEFEstimate(projectId);
     return;
   }
+  if (subRoute === 'proposal') {
+    renderProjectProposal(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -604,6 +621,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/dr-estimate" class="btn btn-secondary">DR Estimate</a>
       <a href="#/project/${escapeHtml(projectId)}/fp-estimate" class="btn btn-secondary">FP Estimate</a>
       <a href="#/project/${escapeHtml(projectId)}/ef-estimate" class="btn btn-secondary">EF Estimate</a>
+      <a href="#/project/${escapeHtml(projectId)}/proposal" class="btn btn-secondary">Proposal</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -2549,6 +2567,7 @@ async function renderProjectRevenueBudget(projectId) {
 let drShowAll = false;
 let fpShowAll = false;
 let efShowAll = false;
+let proposalShowAll = false;
 
 /**
  * @param {string} projectId
@@ -3868,6 +3887,269 @@ function renderAuditLog() {
       </div>
     </div>
   `);
+}
+
+// ─── Proposal ─────────────────────────────────────────────────────────────
+
+/**
+ * @param {string} projectId
+ */
+async function renderProjectProposal(projectId) {
+  renderMain(`<h2 class="view-title">Loading Proposal...</h2>`);
+
+  const [project, fpRows, costBudgetData, revenueBudgetData, scopeRows] = await Promise.all([
+    getProject(projectId),
+    getFPEstimateData(projectId),
+    getCostBudgetData(projectId),
+    getRevenueBudgetData(projectId),
+    getScopes(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  if (!fpRows || fpRows.length === 0) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">Proposal &mdash; ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No FP Estimate data available</h3>
+        <p>Complete the FP Estimate first, then return here to generate the Proposal.</p>
+        <a href="#/project/${escapeHtml(projectId)}/fp-estimate" class="btn btn-primary">Go to FP Estimate</a>
+      </div>
+    `);
+    return;
+  }
+
+  // Compute proposal
+  const costBudgetRows = costBudgetData.accumRows || [];
+  const revenueBudgetRows = revenueBudgetData.rbRows || [];
+  const proposalRows = await computeProposal(projectId, fpRows, costBudgetRows, revenueBudgetRows, scopeRows, {}, 'user');
+  const summary = getProposalSummary(proposalRows);
+  const sectionSummary = getProposalSectionSummary(proposalRows);
+  const divSummary = getProposalDivisionSummary(proposalRows);
+  const meta = await getProposalMeta(projectId);
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${proposalRows.length} items | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Section summary table
+  let secBodyHtml = '';
+  for (const ss of sectionSummary) {
+    secBodyHtml += `<tr>
+      <td>${escapeHtml(ss.section)}</td>
+      <td style="text-align:right">${ss.itemCount}</td>
+      <td style="text-align:right">$${ss.subtotal.toFixed(2)}</td>
+      <td style="text-align:right">$${ss.markup.toFixed(2)}</td>
+      <td style="text-align:right">$${ss.contingency.toFixed(2)}</td>
+      <td style="text-align:right">$${ss.overhead.toFixed(2)}</td>
+      <td style="text-align:right">$${ss.total.toFixed(2)}</td>
+    </tr>`;
+  }
+  secBodyHtml += `<tr style="font-weight:bold;border-top:2px solid var(--color-border)">
+    <td>TOTAL</td>
+    <td style="text-align:right">${summary.rowCount}</td>
+    <td style="text-align:right">$${summary.totalSubtotal.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalMarkup.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalContingency.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalOverhead.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalProposalPrice.toFixed(2)}</td>
+  </tr>`;
+
+  // Division summary table
+  let divBodyHtml = '';
+  for (const ds of divSummary) {
+    divBodyHtml += `<tr>
+      <td>${escapeHtml(ds.division)}</td>
+      <td style="text-align:right">$${ds.laborCost.toFixed(2)}</td>
+      <td style="text-align:right">$${ds.materialCost.toFixed(2)}</td>
+      <td style="text-align:right">$${ds.subtotal.toFixed(2)}</td>
+      <td style="text-align:right">$${ds.proposalPrice.toFixed(2)}</td>
+      <td style="text-align:right">${ds.marginPct.toFixed(1)}%</td>
+    </tr>`;
+  }
+
+  // Detail table
+  const cols = proposalShowAll ? PROPOSAL_COLUMNS : PROPOSAL_KEY_COLUMNS;
+  const headerCells = cols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (PROPOSAL_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let bodyHtml = '';
+  for (const row of proposalRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = cols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isProposalNumeric(col) && typeof val === 'number'
+        ? (isProposalPctColumn(col)
+          ? val.toFixed(1) + '%'
+          : val.toFixed(2))
+        : String(val);
+      const cls = isProposalNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    bodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Printable proposal section
+  let printableSections = '';
+  for (const ss of sectionSummary) {
+    const sectionRows = proposalRows.filter((r) => r.section === ss.section);
+    let sectionLinesHtml = '';
+    for (const row of sectionRows) {
+      sectionLinesHtml += `<tr>
+        <td>${escapeHtml(row.description)}</td>
+        <td style="text-align:right">${row.quantity.toFixed(2)}</td>
+        <td>${escapeHtml(row.unit)}</td>
+        <td style="text-align:right">$${row.unitPrice.toFixed(2)}</td>
+        <td style="text-align:right">$${row.proposalPrice.toFixed(2)}</td>
+      </tr>`;
+    }
+    printableSections += `
+      <div class="proposal-section">
+        <h3 class="proposal-section-title">${escapeHtml(ss.section)}</h3>
+        <table class="proposal-table">
+          <thead>
+            <tr><th>Description</th><th>Qty</th><th>Unit</th><th>Unit Price</th><th>Total</th></tr>
+          </thead>
+          <tbody>
+            ${sectionLinesHtml}
+            <tr class="proposal-section-total">
+              <td colspan="4"><strong>${escapeHtml(ss.section)} Total</strong></td>
+              <td style="text-align:right"><strong>$${ss.total.toFixed(2)}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  renderMain(`
+    <div class="view-header no-print">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Proposal &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar no-print" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="prop-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="prop-toggle-cols">${proposalShowAll ? 'Key Columns' : 'All Columns'}</button>
+      <button class="btn btn-primary" id="prop-print-btn">Print Proposal</button>
+    </div>
+    <div class="card no-print" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Proposal Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Subtotal (Base Costs)</td><td style="text-align:right">$${summary.totalSubtotal.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Markup</td><td style="text-align:right">$${summary.totalMarkup.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Contingency</td><td style="text-align:right">$${summary.totalContingency.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Overhead</td><td style="text-align:right">$${summary.totalOverhead.toFixed(2)}</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Proposal Price</td><td style="text-align:right">$${summary.totalProposalPrice.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Tax</td><td style="text-align:right">$${summary.totalTax.toFixed(2)}</td></tr>
+        <tr style="font-weight:bold"><td class="detail-label">Grand Total</td><td style="text-align:right">$${summary.grandTotal.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Items</td><td style="text-align:right">${summary.rowCount}</td></tr>
+        <tr><td class="detail-label">Sections</td><td style="text-align:right">${summary.sectionCount}</td></tr>
+        <tr><td class="detail-label">Divisions</td><td style="text-align:right">${summary.divisionCount}</td></tr>
+      </table>
+    </div>
+    <div class="card no-print" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">By Section (${sectionSummary.length} sections)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Section</th><th>Items</th><th>Subtotal</th><th>Markup</th><th>Contingency</th><th>Overhead</th><th>Total</th></tr></thead>
+          <tbody>${secBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card no-print" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">By Division (${divSummary.length} divisions)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Division</th><th>Labor $</th><th>Material $</th><th>Subtotal</th><th>Proposal Price</th><th>Margin %</th></tr></thead>
+          <tbody>${divBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card no-print" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Proposal Detail (${proposalRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${headerCells}</tr></thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="proposal-printable" class="proposal-printable">
+      <div class="proposal-header">
+        <h1>Proposal</h1>
+        <div class="proposal-meta">
+          <table class="proposal-meta-table">
+            <tr><td><strong>Project:</strong></td><td>${escapeHtml(project.name)}</td></tr>
+            <tr><td><strong>Company:</strong></td><td>${escapeHtml(project.company || '-')}</td></tr>
+            <tr><td><strong>Bid Date:</strong></td><td>${escapeHtml(project.bidDate || '-')}</td></tr>
+            <tr><td><strong>Estimator:</strong></td><td>${escapeHtml(project.estimator || '-')}</td></tr>
+            <tr><td><strong>Date:</strong></td><td>${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</td></tr>
+          </table>
+        </div>
+      </div>
+
+      ${printableSections}
+
+      <div class="proposal-totals">
+        <table class="proposal-totals-table">
+          <tr><td>Subtotal</td><td style="text-align:right">$${summary.totalSubtotal.toFixed(2)}</td></tr>
+          <tr><td>Markup &amp; Contingency</td><td style="text-align:right">$${(summary.totalMarkup + summary.totalContingency).toFixed(2)}</td></tr>
+          <tr><td>Overhead</td><td style="text-align:right">$${summary.totalOverhead.toFixed(2)}</td></tr>
+          ${summary.totalTax > 0 ? `<tr><td>Tax</td><td style="text-align:right">$${summary.totalTax.toFixed(2)}</td></tr>` : ''}
+          <tr class="proposal-grand-total"><td><strong>Total Proposal Price</strong></td><td style="text-align:right"><strong>$${summary.grandTotal.toFixed(2)}</strong></td></tr>
+        </table>
+      </div>
+
+      <div class="proposal-footer">
+        <p>This proposal is valid for 30 days from the date above.</p>
+        <div class="proposal-signature">
+          <div class="proposal-sig-line">
+            <div class="sig-line"></div>
+            <p>Authorized Signature</p>
+          </div>
+          <div class="proposal-sig-line">
+            <div class="sig-line"></div>
+            <p>Date</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  `);
+
+  // Button handlers
+  const recalcBtn = document.getElementById('prop-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      renderProjectProposal(projectId);
+    });
+  }
+
+  const toggleBtn = document.getElementById('prop-toggle-cols');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      proposalShowAll = !proposalShowAll;
+      renderProjectProposal(projectId);
+    });
+  }
+
+  const printBtn = document.getElementById('prop-print-btn');
+  if (printBtn) {
+    printBtn.addEventListener('click', () => {
+      window.print();
+    });
+  }
 }
 
 // --- Init ---
