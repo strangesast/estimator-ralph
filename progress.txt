@@ -1,0 +1,44 @@
+## Codebase Patterns
+- Vanilla JS with ES modules, no build step — app loads via `<script type="module" src="src/app.js">`
+- TypeScript used only for type checking (`npx tsc --project jsconfig.json`), not for compilation
+- JSDoc type annotations for type safety in `.js` files
+- Hash-based routing (`#/route`) — routes defined in `src/app.js`
+- UI helpers in `src/ui.js` — use `el()` for DOM creation, `pageHeader()` and `emptyState()` for common patterns
+- IndexedDB wrapper in `src/db.js` — `STORES` constant lists all object store names
+- CSS design system in `src/styles.css` — use CSS variables (`--color-*`, `--space-*`, `--font-size-*`)
+- BEM naming convention for CSS classes (`.block__element--modifier`)
+- Guard DOM lookups with null checks for typecheck compliance
+- Use `putRecord()`/`getRecord()`/`getAllRecords()`/`deleteRecord()` for CRUD — auto-generates id, createdAt, updatedAt
+- Use `generateId()` from db.js when you need a UUID outside of putRecord
+- `STORES` constant has all object store names — always reference via `STORES.xxx`
+- Catalog versioning via `createCatalogVersion()` — creates immutable snapshots with parentVersionId chain
+- Recalculation tracking via `markNeedsRecalculation()`/`clearRecalculation()`/`getEntitiesNeedingRecalculation()`
+- Content-addressed line items via `putLineItem()` — deduplicates by FNV-1a hash
+
+---
+
+## 2026-03-18 - US-001
+- What was implemented: App scaffolding with SPA shell (index.html, CSS design system, module structure, hash-based routing, nav sidebar)
+- Files changed: index.html, src/app.js, src/db.js, src/engine.js, src/ui.js, src/styles.css, jsconfig.json, package.json, .gitignore
+- **Learnings for future iterations:**
+  - Use `jsconfig.json` with `checkJs: true` for type checking vanilla JS — run `npx tsc --project jsconfig.json`
+  - Always null-check `document.getElementById()` results for typecheck compliance
+  - Routes are defined as an array in app.js — add new routes there with a render function
+  - Nav sidebar sections are grouped by `section` field on routes (main, catalogs, tools)
+  - Home page has a "Load Sample Data" button (placeholder) — implement in future story
+---
+
+## 2026-03-18 - US-002
+- What was implemented: IndexedDB data layer with versioning, recalculation tracking, content-addressed line items, and audit log
+- Files changed: src/db.js
+- **Learnings for future iterations:**
+  - DB version bumped to 2 — new stores added: catalogVersions, calculationTemplateVersions, estimateVersions, scopeSelections, activeCalculations, lineItems, takeoffFiles, recordPartitions, records
+  - Use `putRecord()` / `getRecord()` / `getAllRecords()` / `deleteRecord()` — they auto-set id (UUID), createdAt, updatedAt
+  - Legacy aliases (`getAll`, `getById`, `put`, `remove`, `openDB`) kept for backward compat but deprecated
+  - `createCatalogVersion(type, data, author, summary)` creates immutable snapshots with parentVersionId chain
+  - Recalculation flags: `markNeedsRecalculation(entityType, id)`, `clearRecalculation(entityType, id)`, `getEntitiesNeedingRecalculation(entityType)`
+  - `computeLineItemHash(scopeId, calculationId, category, description, amount)` returns FNV-1a hex hash
+  - `putLineItem(lineItem)` deduplicates by hash — returns existing if hash matches
+  - `logAuditEvent(action, entityType, entityId, versionId, userId, diff)` is append-only
+  - `generateId()` exported for use by other modules needing UUIDs
+---
