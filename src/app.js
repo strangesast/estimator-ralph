@@ -10,7 +10,12 @@ import { renderWageRates } from './wage-rates.js';
 import { renderScopeDefinitions } from './scope-definitions.js';
 import { renderCalculationTemplates } from './calculation-templates.js';
 import { renderCalculationDependencies } from './calculation-dependencies.js';
-import { renderProjects, renderProjectOverview, renderScopeSelection } from './projects.js';
+import { renderProjects, renderProjectOverview, renderScopeSelection, renderStagePlaceholder } from './projects.js';
+import {
+  loadProjectWorkflowStages,
+  buildWorkflowLayout,
+  getActiveStageCode,
+} from './workflow.js';
 
 /**
  * @typedef {Object} Route
@@ -58,14 +63,20 @@ function currentPath() {
 }
 
 /**
- * Try to match a dynamic project route like project/{id}/overview.
+ * Try to match a dynamic project route like project/{id}/overview or project/{id}/material-takeoff/{scopeId}.
  * @param {string} path
- * @returns {{projectId: string, subpage: string}|null}
+ * @returns {{projectId: string, subpage: string, scopeParam: string|null}|null}
  */
 function matchProjectRoute(path) {
-  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition)$/);
+  // Match scope-based routes: project/{id}/{subpage}/{scopeId}
+  const scopeMatch = path.match(/^project\/([^/]+)\/(scope-configuration|material-takeoff|labor)\/([^/]+)$/);
+  if (scopeMatch) {
+    return { projectId: scopeMatch[1], subpage: scopeMatch[2], scopeParam: scopeMatch[3] };
+  }
+  // Match simple routes: project/{id}/{subpage}
+  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|equipment-travel|overhead-profit|review)$/);
   if (!match) return null;
-  return { projectId: match[1], subpage: match[2] };
+  return { projectId: match[1], subpage: match[2], scopeParam: null };
 }
 
 /** Handle route changes. */
@@ -90,11 +101,7 @@ function onRouteChange() {
   if (route) {
     route.render(main);
   } else if (projectMatch) {
-    if (projectMatch.subpage === 'overview') {
-      renderProjectOverview(main, projectMatch.projectId);
-    } else if (projectMatch.subpage === 'scope-definition') {
-      renderScopeSelection(main, projectMatch.projectId);
-    }
+    renderProjectPage(main, projectMatch.projectId, projectMatch.subpage, projectMatch.scopeParam);
   } else {
     main.appendChild(
       emptyState(
@@ -103,6 +110,46 @@ function onRouteChange() {
       ),
     );
   }
+}
+
+// ===== Project Page with Workflow Sidebar =====
+
+/**
+ * Render a project sub-page wrapped in the workflow sidebar layout.
+ * @param {HTMLElement} main
+ * @param {string} projectId
+ * @param {string} subpage
+ * @param {string|null} scopeParam
+ */
+async function renderProjectPage(main, projectId, subpage, scopeParam) {
+  const stages = await loadProjectWorkflowStages(projectId);
+  const activeStageCode = getActiveStageCode(subpage, scopeParam);
+
+  // Create a content container for the sub-page to render into
+  const contentContainer = document.createElement('div');
+
+  switch (subpage) {
+    case 'overview':
+      await renderProjectOverview(contentContainer, projectId);
+      break;
+    case 'scope-definition':
+      await renderScopeSelection(contentContainer, projectId);
+      break;
+    case 'scope-configuration':
+    case 'material-takeoff':
+    case 'labor':
+    case 'equipment-travel':
+    case 'overhead-profit':
+    case 'review':
+      renderStagePlaceholder(contentContainer, projectId, subpage, scopeParam);
+      break;
+    default:
+      await renderProjectOverview(contentContainer, projectId);
+      break;
+  }
+
+  const layout = buildWorkflowLayout(projectId, stages, activeStageCode, contentContainer);
+  main.appendChild(layout);
 }
 
 // ===== Sidebar =====

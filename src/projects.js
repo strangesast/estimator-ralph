@@ -53,15 +53,6 @@ import {
  * @property {string} updatedAt
  */
 
-/**
- * @typedef {Object} WorkflowStage
- * @property {string} scopeSelectionId
- * @property {string} scopeName
- * @property {string} scopeCode
- * @property {number} order
- * @property {string[]} steps
- */
-
 // ===== Constants =====
 
 const PROJECT_STATUSES = /** @type {const} */ (['draft', 'in-progress', 'submitted', 'awarded', 'closed']);
@@ -164,31 +155,6 @@ async function createInitialEstimate(projectId) {
 async function getProjectScopeSelections(projectId) {
   const all = /** @type {ScopeSelection[]} */ (await getAllRecords(STORES.scopeSelections));
   return all.filter((s) => s.projectId === projectId);
-}
-
-/**
- * Generate workflow stages from active scope selections.
- * @param {ScopeSelection[]} selections
- * @param {Array<{id: string, name: string, code: string}>} scopeDefs
- * @returns {WorkflowStage[]}
- */
-function generateWorkflowStages(selections, scopeDefs) {
-  const active = selections.filter((s) => s.active);
-  /** @type {WorkflowStage[]} */
-  const stages = [];
-  let order = 1;
-  for (const sel of active) {
-    const def = scopeDefs.find((d) => d.id === sel.scopeDefinitionId);
-    if (!def) continue;
-    stages.push({
-      scopeSelectionId: sel.id,
-      scopeName: def.name,
-      scopeCode: def.code,
-      order: order++,
-      steps: ['Import takeoff data', 'Configure calculation inputs', 'Review outputs'],
-    });
-  }
-  return stages;
 }
 
 /**
@@ -523,8 +489,6 @@ export async function renderProjectOverview(container, projectId) {
     await getAllRecords(STORES.scopeDefinitions)
   );
 
-  const stages = generateWorkflowStages(selections, scopeDefs);
-
   const grid = el('div', { className: 'proj-overview-grid' },
     // Details card
     el('div', { className: 'card proj-overview-card' },
@@ -584,32 +548,6 @@ export async function renderProjectOverview(container, projectId) {
     scopeSection.appendChild(scopeList);
   }
   container.appendChild(scopeSection);
-
-  // Workflow stages
-  if (stages.length > 0) {
-    const stagesSection = el('div', { className: 'proj-workflow' },
-      el('h3', { className: 'proj-workflow__title' }, 'Workflow Stages'),
-      el('p', { className: 'proj-workflow__desc' },
-        'Each selected scope generates workflow steps. Complete these in order to build your estimate.',
-      ),
-    );
-
-    const stagesList = el('div', { className: 'proj-workflow__stages' });
-    for (const stage of stages) {
-      const stageCard = el('div', { className: 'card proj-workflow__stage' },
-        el('div', { className: 'proj-workflow__stage-header' },
-          el('span', { className: 'proj-workflow__stage-order' }, `${stage.order}`),
-          el('span', { className: 'proj-workflow__stage-name' }, stage.scopeName),
-        ),
-        el('ol', { className: 'proj-workflow__steps' },
-          ...stage.steps.map((step) => el('li', { className: 'proj-workflow__step' }, step)),
-        ),
-      );
-      stagesList.appendChild(stageCard);
-    }
-    stagesSection.appendChild(stagesList);
-    container.appendChild(stagesSection);
-  }
 }
 
 /**
@@ -895,4 +833,71 @@ async function loadSampleProjects(container) {
 
   container.innerHTML = '';
   await renderProjects(container);
+}
+
+// ===== Stage Placeholder =====
+
+/**
+ * Render a placeholder for workflow stages not yet implemented.
+ * @param {HTMLElement} container
+ * @param {string} projectId
+ * @param {string} subpage
+ * @param {string|null} scopeParam
+ */
+export function renderStagePlaceholder(container, projectId, subpage, scopeParam) {
+  /** @type {Record<string, string>} */
+  const LABELS = {
+    'scope-configuration': 'Scope Configuration',
+    'material-takeoff': 'Material Takeoff',
+    'labor': 'Labor',
+    'equipment-travel': 'Equipment & Travel',
+    'overhead-profit': 'Overhead & Profit',
+    'review': 'Review',
+  };
+  const title = LABELS[subpage] || subpage;
+
+  const breadcrumb = el('div', { className: 'proj-breadcrumb' },
+    el('a', { href: '#/projects', className: 'proj-breadcrumb__link' }, 'Projects'),
+    el('span', { className: 'proj-breadcrumb__sep' }, ' / '),
+    el('a', { href: `#/project/${projectId}/overview`, className: 'proj-breadcrumb__link' }, 'Project'),
+    el('span', { className: 'proj-breadcrumb__sep' }, ' / '),
+    el('span', { className: 'proj-breadcrumb__current' }, title),
+  );
+  container.appendChild(breadcrumb);
+
+  container.appendChild(
+    el('div', { className: 'page-header' },
+      el('h1', { className: 'page-header__title' }, title),
+      el('p', { className: 'page-header__description' },
+        `This workflow stage will be implemented in an upcoming iteration.${scopeParam ? ' Scope context will be pre-loaded.' : ''}`,
+      ),
+    ),
+  );
+
+  container.appendChild(
+    el('div', { className: 'card empty-state' },
+      el('h2', { className: 'empty-state__title' }, `${title} coming soon`),
+      el('p', { className: 'empty-state__description' },
+        `The ${title.toLowerCase()} stage will let you ${getStageDescription(subpage)}.`,
+      ),
+    ),
+  );
+}
+
+/**
+ * Get a human-readable description for a stage.
+ * @param {string} subpage
+ * @returns {string}
+ */
+function getStageDescription(subpage) {
+  /** @type {Record<string, string>} */
+  const descriptions = {
+    'scope-configuration': 'configure calculation inputs and parameters for this scope',
+    'material-takeoff': 'import takeoff data and assign material quantities',
+    'labor': 'configure labor rates and crew assignments',
+    'equipment-travel': 'add equipment costs and travel expenses',
+    'overhead-profit': 'apply overhead and profit markups to the estimate',
+    'review': 'review the complete estimate before submission',
+  };
+  return descriptions[subpage] || 'complete this workflow step';
 }
