@@ -2639,3 +2639,254 @@ select.form-input {
   border-top: 2px solid var(--color-border-strong);
   background: var(--color-bg);
 }
+
+/* ===== Revenue Budget (rb-*) ===== */
+
+.rb-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+/* Pricing section */
+.rb-pricing {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-lg);
+}
+
+.rb-pricing__title {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  margin: 0 0 var(--space-xs) 0;
+}
+
+.rb-pricing__desc {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  margin: 0 0 var(--space-md) 0;
+}
+
+.rb-pricing__total-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.rb-pricing__label {
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  min-width: 140px;
+}
+
+.rb-pricing__label--sm {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.rb-pricing__input {
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  width: 160px;
+}
+
+.rb-pricing__input--total {
+  width: 200px;
+}
+
+.rb-pricing__grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.rb-pricing__scope-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+}
+
+.rb-pricing__scope-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rb-pricing__scope-name {
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+
+.rb-pricing__scope-cost {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.rb-pricing__scope-input-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.rb-pricing__gp-badge {
+  font-size: var(--font-size-xs);
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+}
+
+.rb-pricing__gp-badge--positive {
+  color: var(--color-success);
+  border-color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 8%, transparent);
+}
+
+.rb-pricing__gp-badge--negative {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+}
+
+/* Summary bar */
+.rb-summary-bar {
+  display: flex;
+  gap: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.rb-summary-bar__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rb-summary-bar__label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.rb-summary-bar__value {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.rb-summary-bar__value--positive {
+  color: var(--color-success);
+}
+
+.rb-summary-bar__value--negative {
+  color: var(--color-danger);
+}
+
+/* Revenue table */
+.rb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.rb-table th {
+  text-align: left;
+  padding: var(--space-sm) var(--space-md);
+  font-weight: 600;
+  background: var(--color-bg);
+  border-bottom: 2px solid var(--color-border-strong);
+}
+
+.rb-table__num {
+  text-align: right !important;
+}
+
+.rb-table__num--negative {
+  color: var(--color-danger);
+}
+
+.rb-table__scope-header td {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
+}
+
+.rb-table__row td {
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.rb-table__grand-total td {
+  padding: var(--space-sm) var(--space-md);
+  font-weight: 700;
+  border-top: 2px solid var(--color-border-strong);
+  background: var(--color-bg);
+}
+
+.rb-table__expl-row td {
+  padding: 0;
+  background: var(--color-bg);
+}
+
+/* Value button (clickable revenue amounts) */
+.rb-value-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-primary);
+  font-weight: 600;
+  font-size: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+}
+
+.rb-value-btn:hover {
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+
+.rb-value-btn--active {
+  background: color-mix(in srgb, var(--color-primary) 15%, transparent);
+}
+
+/* Explanation panel */
+.rb-expl {
+  padding: var(--space-md) var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.rb-expl__cell {
+  padding: 0 !important;
+}
+
+.rb-expl__step {
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.rb-expl__label {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.rb-expl__value {
+  color: var(--color-text);
+}

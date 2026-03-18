@@ -63,6 +63,7 @@
 - Project-level line item routes: `#/project/{id}/material-takeoff` (no scope param), `#/project/{id}/labor`, `#/project/{id}/equipment`
 - Cost budget route: `#/project/{id}/cost-budget` — groups all line items by division (inferred from cost code prefix) + account_group
 - CSV export pattern: deterministic output (sorted, fixed decimal), Blob URL download, audit event logging
+- Revenue pricing route: `#/project/{id}/revenue-budget` — proportional allocation, not markup; GP% is derived, not input
 
 ---
 
@@ -270,4 +271,16 @@
   - Deterministic CSV: sort order is division → account_group, amounts use `.toFixed(2)` for consistent output
   - Budget lines group by division + account_group + cost_category — triple key ensures proper aggregation
   - Re-render pattern here uses a simpler closure-based `renderContent()` instead of CustomEvent since there's only one content container
+---
+
+## 2026-03-18 - US-017
+- What was implemented: Revenue budget module — proportional revenue allocation across scopes based on cost. Features: revenue-budget route at `#/project/{id}/revenue-budget`, per-scope proposed price entry with persist to IndexedDB (`revenuePricing` store), total project price distribution by cost share, revenue allocation table showing scope × cost_category with cost_amount, revenue_amount, gross_profit, gp_percent, clickable revenue amounts with inline explanation panels showing full derivation (formula + calculation + GP breakdown), scope-level subtotals with GP%, summary bar with total cost/revenue/GP/GP%, color-coded positive/negative GP indicators.
+- Files changed: src/revenue-budget.js (new), src/app.js (routing + import), src/db.js (DB_VERSION 5, new `revenuePricing` store), src/styles.css (rb-* CSS classes)
+- **Learnings for future iterations:**
+  - Revenue allocation formula: line_revenue = line_cost × (scope_price / scope_total_cost) — proportional, not flat markup
+  - GP% is derived: (revenue - cost) / revenue × 100 — not an input
+  - `revenuePricing` store persists proposed_price per scope selection per project
+  - Total price distribution: each scope gets totalPrice × (scopeCost / grandCost)
+  - Inner async functions in render need explicit JSDoc `@param` annotations for typecheck — implicit `any` not allowed
+  - Route: `#/project/{id}/revenue-budget` added to both the regex pattern and the switch case in app.js
 ---

@@ -440,7 +440,7 @@
         "Typecheck passes"
       ],
       "priority": 17,
-      "passes": false,
+      "passes": true,
       "notes": "Revenue = proportional allocation, not a flat markup. GP% is derived from the cost/revenue relationship, not an input."
     },
     {
