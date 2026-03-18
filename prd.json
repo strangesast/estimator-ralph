@@ -690,8 +690,8 @@
         "Typecheck passes"
       ],
       "priority": 32,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Tasks module at src/tasks.js. Auto-generates tasks from incomplete required workflow stages. Manual tasks stored in IndexedDB tasks store (DB_VERSION 11). Workflow sidebar stage added at display_order 8."
     },
     {
       "id": "US-033",

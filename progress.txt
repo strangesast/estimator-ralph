@@ -98,6 +98,9 @@
 - `costCategories` store (DB_VERSION 10) stores data-driven cost categories with aggregation_rule (SUM, AVERAGE, MAX, LAST), is_builtin flag
 - `getAllCostCategories()` / `getCostCategoryCodes()` from `cost-categories.js` — dynamic cost category lookup with fallback to defaults
 - Scope definitions support `custom_fields[]` — each field has field_name, label, field_type (text/number/select/boolean), default_value
+- Tasks route: `#/project/{id}/tasks` — `renderTasks()` from `tasks.js`; maps to `tasks` workflow stage
+- `tasks` store (DB_VERSION 11) stores manual tasks; auto-tasks are generated on render from incomplete workflow stages (not persisted)
+- `logAuditEvent(action, entityType, entityId, versionId, userId, diff)` — action comes first, not entityType
 - Floor estimating: `expandFloorRecords()` in `line-item-engine.js` generates synthetic per-floor records from FloorCount input when no takeoff records are assigned
 - `isFloorLevelScope()` in `line-item-engine.js` checks if a scope definition has floor-level capabilities (floor_count custom field or floor-related takeoff categories)
 - Web Worker threshold is >10K records (for large multi-building floor calculations); standard calculations use main thread
@@ -510,4 +513,14 @@
   - Per-floor expansion reuses the existing per-record line item pattern; synthetic records with `_synthetic: true` flag distinguish them from real takeoff data
   - applicable_scope_categories on templates provides natural visibility filtering — floor templates only show up when a Structure-category scope is selected
   - The existing dependency wiring system works for floor→material chains without modification
+---
+
+## 2026-03-18 - US-032
+- What was implemented: Task tracking module with auto-generated workflow tasks and manual ad-hoc tasks
+- Files changed: src/tasks.js (new), src/db.js (DB_VERSION 11, tasks store), src/app.js (tasks route), src/workflow.js (tasks stage template), src/styles.css (task card styles)
+- **Learnings for future iterations:**
+  - `logAuditEvent()` signature is `(action, entityType, entityId, versionId, userId, diff)` — not `(entityType, entityId, action, diff)`
+  - Tasks workflow stage is non-scope-based with display_order 8 (before review at 9)
+  - Auto-generated tasks are synthetic (not persisted) — generated on render from incomplete required workflow stages
+  - Task route: `#/project/{id}/tasks` — simple route (no scope param)
 ---
