@@ -77,6 +77,8 @@
 - CO Cost Budget mirrors Cost Budget pattern: group by division, sum cost columns
 - Tasks stored in `estimates` store keyed by `tasks_{projectId}`, uses `task-` prefix for UI elements
 - Select dropdown pattern for enum fields: create `<select>` element, populate from constant array, match current value for `selected`
+- Dashboard stored as read-only view (no IndexedDB store) — reads from cost budget + revenue budget cached data via `getCostBudgetData()` / `getRevenueBudgetData()`
+- Dashboard uses `dash-` prefix for UI element IDs, `.dashboard-grid` / `.dashboard-card` / `.dashboard-breakdown-table` CSS classes
 - Drill-down panel: `src/drill-down.js` provides `openDrillDown(entry, provider)`, `createDrillDownEntry()`, `buildFormulaProvider()`, `attachDrillDownHandler()`
 - Drill-down data attributes: computed cells use `data-dd-row` and `data-dd-col` + `dd-clickable` class for drill-down click targeting
 - FormulaProvider pattern: `buildFormulaProvider(sheetName, getFormulaInfoFn, getCellTypeFn, getValueFn)` creates a unified provider from module-specific functions
@@ -439,4 +441,22 @@
   - Export pattern: `toCSV(rows)` for pure string conversion + `exportCSV(projectId)` for download + audit — mirrors item-cost.js pattern
   - CC tier detection relies on `meta.hasTier2` stored at import time — export uses same flag for column selection
   - `escapeCSVField()` is duplicated in item-cost.js and construct-connect.js — could be extracted to a shared util if more exports are added
+---
+
+## 2026-03-18 - US-030
+- Implemented project dashboard at `#/project/{id}/dashboard`
+- Shows summary cards: total material cost, total labor cost, total other costs, grand total, total revenue, margin (with %)
+- Cost breakdown table by division (labor, material, equipment, other, total per division)
+- Revenue & margin table by division (cost, revenue, margin, margin %)
+- Drill-down enabled on cost breakdown table cells (uses buildFormulaProvider + attachDrillDownHandler)
+- Card click scrolls to corresponding breakdown section
+- Dashboard link added as primary button in project nav
+- Dashboard CSS: `.dashboard-grid`, `.dashboard-card`, `.dashboard-breakdown-table` added to styles.css
+- Files changed: `src/app.js`, `src/styles.css`
+- **Learnings for future iterations:**
+  - Dashboard reads from cached cost/revenue budget data via `getCostBudgetData()` and `getRevenueBudgetData()` — no recomputation needed for fast rendering
+  - `getCostBudgetSummary()` returns `{totalLaborCost, totalMaterialCost, totalEquipmentCost, totalOtherCost, grandTotal, divisionCount}`
+  - `getRevenueBudgetSummary()` returns `{totalCost, totalRevenue, totalMargin, marginPct, divisionCount}`
+  - `formatCurrency()` helper added inline in app.js — uses `toLocaleString('en-US')` for consistent formatting
+  - Drill-down on dashboard uses the same `getCostBudgetFormulaInfo('budget', rowIdx, field)` pattern as the cost budget view
 ---
