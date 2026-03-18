@@ -20,6 +20,7 @@ import { renderOverheadProfit } from './overhead-profit.js';
 import { renderDashboard } from './dashboard.js';
 import { renderEstimateVersions } from './estimate-versions.js';
 import { renderCatalogUpgrade } from './catalog-upgrade.js';
+import { renderProposal } from './proposal.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -83,7 +84,7 @@ function matchProjectRoute(path) {
     return { projectId: scopeMatch[1], subpage: scopeMatch[2], scopeParam: scopeMatch[3] };
   }
   // Match simple routes: project/{id}/{subpage}
-  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|cost-budget|revenue-budget|equipment-travel|overhead-profit|dashboard|versions|catalog-upgrade|review)$/);
+  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|cost-budget|revenue-budget|equipment-travel|overhead-profit|dashboard|versions|catalog-upgrade|proposal|review)$/);
   if (!match) return null;
   return { projectId: match[1], subpage: match[2], scopeParam: null };
 }
@@ -185,6 +186,9 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
       break;
     case 'catalog-upgrade':
       await renderCatalogUpgrade(contentContainer, projectId);
+      break;
+    case 'proposal':
+      await renderProposal(contentContainer, projectId);
       break;
     case 'equipment-travel':
     case 'review':

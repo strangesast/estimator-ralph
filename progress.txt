@@ -75,6 +75,8 @@
 - `traceCause()` links output changes back to specific input/catalog/template changes
 - Catalog upgrade route: `#/project/{id}/catalog-upgrade` — `getCatalogUpgradeInfo()`, `previewCatalogUpgrade()`, `applyCatalogUpgrade()` from `catalog-upgrade.js`
 - `hasAvailableUpgrades(projectId)` for lightweight upgrade check on banners
+- Proposal route: `#/project/{id}/proposal` — `renderProposal()` from `proposal.js`; maps to `review` stage
+- Print-friendly CSS: `@media print` hides `.sidebar`, `.wf-sidebar`, interactive controls; `@page { margin: 1in }`
 
 ---
 
@@ -355,4 +357,17 @@
   - `hasAvailableUpgrades(projectId)` is a lightweight boolean check for banners
   - Selective upgrade uses checkbox array — pass only selected types to preview/apply
   - `catalog-upgrade.js` was already present with core logic — only needed page render function and route wiring
+---
+
+## 2026-03-18 - US-023
+- What was implemented: Proposal generation module — printable client-facing output at `#/project/{id}/proposal`. Pulls from scope selections, line item aggregations, overhead/profit rates, and revenue pricing. Features: configurable section toggles (scope summaries, cost breakdown, payment terms, exclusions, notes), per-scope visibility toggles, editable payment terms/exclusions/notes text fields, formatted proposal document with project header, scope of work with category breakdowns, price summary table with overhead/profit/contingency, signature block, print-friendly CSS (hides nav, sidebar, controls; uses print margins and page breaks).
+- Files changed: src/proposal.js (new), src/app.js (import + route regex + switch case), src/workflow.js (proposal stage mapping), src/styles.css (prop-* CSS classes + @media print rules)
+- **Learnings for future iterations:**
+  - Route: `#/project/{id}/proposal` renders proposal page
+  - Print styles use `@media print` to hide `.sidebar`, `.wf-sidebar`, `.prop-controls`, `.prop-print-bar`, `.page-header`, `.proj-breadcrumb`
+  - `@page { margin: 1in; }` sets print margins
+  - `page-break-inside: avoid` on sections, scope cards, and signature block prevents awkward page breaks
+  - Module-scoped `config` object with Set for `visibleScopes` tracks which sections/scopes to include
+  - Proposal maps to `review` workflow stage code since it's part of the review phase
+  - Cast `getRecord()` return to `Record<string, any>` to satisfy TS narrowing after null guard
 ---

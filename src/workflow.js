@@ -509,6 +509,8 @@ export function getActiveStageCode(subpage, scopeParam) {
       return 'overview';
     case 'catalog-upgrade':
       return 'overview';
+    case 'proposal':
+      return 'review';
     case 'review':
       return 'review';
     default:
