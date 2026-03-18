@@ -10,6 +10,7 @@ import { renderWageRates } from './wage-rates.js';
 import { renderScopeDefinitions } from './scope-definitions.js';
 import { renderCalculationTemplates } from './calculation-templates.js';
 import { renderCalculationDependencies } from './calculation-dependencies.js';
+import { renderProjects, renderProjectOverview, renderScopeSelection } from './projects.js';
 
 /**
  * @typedef {Object} Route
@@ -23,7 +24,7 @@ import { renderCalculationDependencies } from './calculation-dependencies.js';
 /** @type {Route[]} */
 const routes = [
   { path: '',            label: 'Home',                   section: 'main',     render: renderHome },
-  { path: 'projects',    label: 'Projects',               section: 'main',     render: renderPlaceholder },
+  { path: 'projects',    label: 'Projects',               section: 'main',     render: renderProjects },
   { path: 'scope-definitions', label: 'Scope Definitions', section: 'main',     render: renderScopeDefinitions },
   { path: 'calculation-templates', label: 'Calculation Templates', section: 'main', render: renderCalculationTemplates },
   { path: 'calculation-dependencies', label: 'Dependencies', section: 'main', render: renderCalculationDependencies },
@@ -56,16 +57,29 @@ function currentPath() {
   return (window.location.hash || '#/').replace(/^#\/?/, '');
 }
 
+/**
+ * Try to match a dynamic project route like project/{id}/overview.
+ * @param {string} path
+ * @returns {{projectId: string, subpage: string}|null}
+ */
+function matchProjectRoute(path) {
+  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition)$/);
+  if (!match) return null;
+  return { projectId: match[1], subpage: match[2] };
+}
+
 /** Handle route changes. */
 function onRouteChange() {
   const path = currentPath();
   const route = routes.find((r) => r.path === path) || null;
+  const projectMatch = !route ? matchProjectRoute(path) : null;
 
-  // Update active sidebar link
+  // Update active sidebar link — highlight Projects for project sub-pages
+  const activePath = projectMatch ? 'projects' : path;
   document.querySelectorAll('.sidebar__link').forEach((link) => {
     const href = link.getAttribute('href');
     const linkPath = href ? href.replace(/^#\/?/, '') : '';
-    link.classList.toggle('sidebar__link--active', linkPath === path);
+    link.classList.toggle('sidebar__link--active', linkPath === activePath);
   });
 
   // Render view
@@ -75,6 +89,12 @@ function onRouteChange() {
 
   if (route) {
     route.render(main);
+  } else if (projectMatch) {
+    if (projectMatch.subpage === 'overview') {
+      renderProjectOverview(main, projectMatch.projectId);
+    } else if (projectMatch.subpage === 'scope-definition') {
+      renderScopeSelection(main, projectMatch.projectId);
+    }
   } else {
     main.appendChild(
       emptyState(
