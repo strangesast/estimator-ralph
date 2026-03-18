@@ -4,14 +4,24 @@
  */
 
 import { openDatabase } from './db.js';
-import { renderMain } from './ui.js';
+import { renderMain, buildTable, escapeHtml, formatDate } from './ui.js';
+import {
+  getCostCodes,
+  getCostCodeVersion,
+  createCostCode,
+  updateCostCode,
+  deleteCostCode,
+  importCostCodesFromCSV,
+  COST_CODE_COLUMNS,
+  COST_CODE_HEADERS,
+} from './cost-codes.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
  */
 const routes = {
   '/projects': renderProjects,
-  '/cost-codes': renderCostCodes,
+  '/cost-codes': renderCostCodesView,
   '/material-codes': renderMaterialCodes,
   '/wage-calculator': renderWageCalculator,
   '/audit-log': renderAuditLog,
@@ -59,7 +69,7 @@ function handleRoute() {
   }
 }
 
-// --- Placeholder view renderers ---
+// --- View renderers ---
 
 function renderProjects() {
   renderMain(`
@@ -73,16 +83,173 @@ function renderProjects() {
   `);
 }
 
-function renderCostCodes() {
+async function renderCostCodesView() {
+  renderMain(`<h2 class="view-title">Cost Codes</h2><div class="card"><p>Loading...</p></div>`);
+
+  const [codes, version] = await Promise.all([getCostCodes(), getCostCodeVersion()]);
+
+  const versionInfo = version
+    ? `<span class="version-badge">v${version.parentVersionId ? '...' : '1'} &mdash; ${escapeHtml(formatDate(version.timestamp))}</span>`
+    : '<span class="version-badge">No version</span>';
+
+  const tableColumns = ['code', 'description', 'division', 'costType', 'unit', 'laborType'];
+
+  let tableHtml = '';
+  if (codes.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No cost codes loaded. Import from CSV to get started.</p></div>`;
+  } else {
+    // Build table with action column
+    const headerRow = tableColumns
+      .map((col) => `<th>${COST_CODE_HEADERS[col] || col}</th>`)
+      .join('') + '<th>Actions</th>';
+    const bodyRows = codes
+      .map(
+        (row) =>
+          '<tr>' +
+          tableColumns.map((col) => `<td>${escapeHtml(String(/** @type {Record<string, any>} */ (row)[col] ?? ''))}</td>`).join('') +
+          `<td class="action-cell">
+            <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(row.id)}">Edit</button>
+            <button class="btn btn-danger btn-sm" data-action="delete" data-id="${escapeHtml(row.id)}">Delete</button>
+          </td>` +
+          '</tr>'
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
   renderMain(`
-    <h2 class="view-title">Cost Codes</h2>
+    <div class="view-header">
+      <h2 class="view-title">Cost Codes</h2>
+      ${versionInfo}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-add-cost-code">Add Cost Code</button>
+      <button class="btn btn-secondary" id="btn-import-csv">Import CSV</button>
+      <input type="file" id="csv-file-input" accept=".csv" style="display:none">
+      <span class="record-count">${codes.length} records</span>
+    </div>
     <div class="card">
-      <div class="empty-state">
-        <p>No cost codes loaded. Import from CSV to get started.</p>
-        <button class="btn btn-primary" style="margin-top: var(--spacing-md)">Import CSV</button>
+      ${tableHtml}
+    </div>
+    <div id="cost-code-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3 id="modal-title">Add Cost Code</h3>
+        <form id="cost-code-form">
+          <input type="hidden" id="cc-id" value="">
+          ${COST_CODE_COLUMNS.map(
+            (col) => `
+            <div class="form-group">
+              <label class="form-label" for="cc-${col}">${COST_CODE_HEADERS[col] || col}</label>
+              <input class="form-input" type="text" id="cc-${col}" name="${col}">
+            </div>`
+          ).join('')}
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-modal">Cancel</button>
+          </div>
+        </form>
       </div>
     </div>
   `);
+
+  // Wire up event listeners
+  setupCostCodeListeners(codes);
+}
+
+/**
+ * Set up event listeners for the cost codes view.
+ * @param {Record<string, any>[]} codes
+ */
+function setupCostCodeListeners(codes) {
+  const addBtn = document.getElementById('btn-add-cost-code');
+  const importBtn = document.getElementById('btn-import-csv');
+  const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById('csv-file-input'));
+  const modal = document.getElementById('cost-code-modal');
+  const form = /** @type {HTMLFormElement|null} */ (document.getElementById('cost-code-form'));
+  const cancelBtn = document.getElementById('btn-cancel-modal');
+  const modalTitle = document.getElementById('modal-title');
+  const idField = /** @type {HTMLInputElement|null} */ (document.getElementById('cc-id'));
+
+  if (addBtn && modal && modalTitle && idField) {
+    addBtn.addEventListener('click', () => {
+      modalTitle.textContent = 'Add Cost Code';
+      idField.value = '';
+      if (form) form.reset();
+      modal.style.display = 'flex';
+    });
+  }
+
+  if (cancelBtn && modal) {
+    cancelBtn.addEventListener('click', () => {
+      modal.style.display = 'none';
+    });
+    const backdrop = modal.querySelector('.modal-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        modal.style.display = 'none';
+      });
+    }
+  }
+
+  if (importBtn && fileInput) {
+    importBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      await importCostCodesFromCSV(text, 'user');
+      renderCostCodesView();
+    });
+  }
+
+  if (form && modal && idField) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(form);
+      /** @type {Record<string, any>} */
+      const data = {};
+      for (const col of COST_CODE_COLUMNS) {
+        data[col] = /** @type {string} */ (formData.get(col)) || '';
+      }
+
+      if (idField.value) {
+        await updateCostCode(idField.value, data, 'user');
+      } else {
+        await createCostCode(/** @type {any} */ (data), 'user');
+      }
+      modal.style.display = 'none';
+      renderCostCodesView();
+    });
+  }
+
+  // Edit and delete buttons
+  document.querySelectorAll('[data-action="edit"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      const code = codes.find((c) => c.id === id);
+      if (!code || !modal || !modalTitle || !idField) return;
+      modalTitle.textContent = 'Edit Cost Code';
+      idField.value = id || '';
+      for (const col of COST_CODE_COLUMNS) {
+        const input = /** @type {HTMLInputElement|null} */ (document.getElementById(`cc-${col}`));
+        if (input) input.value = /** @type {Record<string, any>} */ (code)[col] || '';
+      }
+      modal.style.display = 'flex';
+    });
+  });
+
+  document.querySelectorAll('[data-action="delete"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      const code = codes.find((c) => c.id === id);
+      if (code && confirm(`Delete cost code ${code.code}?`)) {
+        await deleteCostCode(id, 'user');
+        renderCostCodesView();
+      }
+    });
+  });
 }
 
 function renderMaterialCodes() {

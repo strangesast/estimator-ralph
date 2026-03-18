@@ -231,3 +231,89 @@ body {
 .cell-computed { color: var(--color-computed); }
 .cell-user-input { color: var(--color-user-input); }
 .cell-catalog { color: var(--color-catalog); }
+
+/* View header */
+.view-header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+}
+
+.view-header .view-title {
+  margin-bottom: 0;
+}
+
+/* Toolbar */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+}
+
+.record-count {
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* Small buttons */
+.btn-sm {
+  padding: 2px var(--spacing-sm);
+  font-size: 0.75rem;
+}
+
+.action-cell {
+  display: flex;
+  gap: var(--spacing-xs);
+  white-space: nowrap;
+}
+
+/* Table scroll container */
+.table-scroll {
+  overflow-x: auto;
+  max-height: calc(100vh - 260px);
+  overflow-y: auto;
+}
+
+/* Modal */
+.modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.modal-content {
+  position: relative;
+  width: 500px;
+  max-height: 80vh;
+  overflow-y: auto;
+  z-index: 101;
+}
+
+.modal-content h3 {
+  margin-bottom: var(--spacing-md);
+  font-size: var(--font-size-lg);
+}
+
+.modal-actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+}
