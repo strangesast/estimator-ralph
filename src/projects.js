@@ -38,6 +38,12 @@ import {
  * @property {string} projectId
  * @property {string} version
  * @property {'draft'|'final'} status
+ * @property {string} [name]
+ * @property {string} [author]
+ * @property {string} [summary]
+ * @property {string} [snapshotId]
+ * @property {string} [parentVersionId]
+ * @property {boolean} [isWorking]
  * @property {string} createdAt
  * @property {string} updatedAt
  */
@@ -142,6 +148,8 @@ async function createInitialEstimate(projectId) {
       projectId,
       version: '0.1',
       status: 'draft',
+      isWorking: true,
+      name: 'Working Draft',
     })
   );
   return estimate;
@@ -505,7 +513,14 @@ export async function renderProjectOverview(container, projectId) {
         el('dt', {}, 'Division'),
         el('dd', {}, project.division || 'Not set'),
         el('dt', {}, 'Estimate Version'),
-        el('dd', {}, currentEstimate ? `v${currentEstimate.version}` : 'None'),
+        el('dd', {},
+          currentEstimate ? `v${currentEstimate.version}` : 'None',
+          el('a', {
+            href: `#/project/${projectId}/versions`,
+            className: 'btn btn--sm btn--secondary',
+            style: { marginLeft: 'var(--space-sm)' },
+          }, 'Manage Versions'),
+        ),
       ),
     ),
     // Pinned catalogs card

@@ -505,6 +505,8 @@ export function getActiveStageCode(subpage, scopeParam) {
       return 'overhead-profit';
     case 'dashboard':
       return 'overview';
+    case 'versions':
+      return 'overview';
     case 'review':
       return 'review';
     default:

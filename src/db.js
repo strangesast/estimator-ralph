@@ -5,7 +5,7 @@
  */
 
 const DB_NAME = 'ExcelEstimates';
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 /** @type {IDBDatabase|null} */
 let dbInstance = null;
@@ -32,6 +32,7 @@ const STORES = {
   workflowStageCompletions: 'workflowStageCompletions',
   revenuePricing: 'revenuePricing',
   overheadProfitRates: 'overheadProfitRates',
+  estimateSnapshots: 'estimateSnapshots',
 };
 
 // ===== UUID Generation =====

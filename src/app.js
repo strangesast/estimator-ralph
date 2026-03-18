@@ -18,6 +18,7 @@ import { renderCostBudget } from './cost-budget.js';
 import { renderRevenueBudget } from './revenue-budget.js';
 import { renderOverheadProfit } from './overhead-profit.js';
 import { renderDashboard } from './dashboard.js';
+import { renderEstimateVersions } from './estimate-versions.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -81,7 +82,7 @@ function matchProjectRoute(path) {
     return { projectId: scopeMatch[1], subpage: scopeMatch[2], scopeParam: scopeMatch[3] };
   }
   // Match simple routes: project/{id}/{subpage}
-  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|cost-budget|revenue-budget|equipment-travel|overhead-profit|dashboard|review)$/);
+  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|cost-budget|revenue-budget|equipment-travel|overhead-profit|dashboard|versions|review)$/);
   if (!match) return null;
   return { projectId: match[1], subpage: match[2], scopeParam: null };
 }
@@ -177,6 +178,9 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
       break;
     case 'dashboard':
       await renderDashboard(contentContainer, projectId);
+      break;
+    case 'versions':
+      await renderEstimateVersions(contentContainer, projectId);
       break;
     case 'equipment-travel':
     case 'review':
