@@ -70,6 +70,9 @@
 - Estimate versioning route: `#/project/{id}/versions` — `createEstimateVersion()` from `estimate-versions.js` captures full state snapshot
 - `estimateSnapshots` store holds immutable data blobs; `estimateVersions` store holds version metadata with `snapshotId` reference
 - Working version tracked via `isWorking: true` on EstimateVersion — only one per project at a time
+- Version diff module: `recomputeVersion()` from `version-diff.js` re-evaluates from snapshot; `diffVersions()` compares two snapshots at 3 levels
+- `compareLineItemSets()` groups by item_name|cost_code|item_type key and rounds to 2 decimal places before comparing
+- `traceCause()` links output changes back to specific input/catalog/template changes
 
 ---
 
@@ -325,4 +328,16 @@
   - `getActiveStageCode` maps versions → overview since versions is not a workflow stage
   - Version detail modal uses the same wider modal pattern as template editor (ev-detail-modal class)
   - DB version bumped to 7 for new estimateSnapshots store
+---
+
+## 2026-03-18 - US-021
+- What was implemented: Deterministic recomputation and version diffing module — recompute button on each version row re-runs full evaluation chain from snapshot data (pinned catalogs, templates, inputs) and flags any differing line items with old vs new values. Compare Versions modal lets users select two versions and see three levels of changes: (1) input changes (scope selections, calculation configs), (2) catalog/template changes (pinned catalog versions, formula modifications), (3) output changes (line item deltas with cause tracing back to specific input/definition changes). Summary shows counts by category and total dollar impact. Both recompute results and version diffs exportable as deterministic CSV.
+- Files changed: src/version-diff.js (new), src/estimate-versions.js (recompute modal, compare modal, imports), src/styles.css (vd-* CSS classes, alert--error, alert--success styles)
+- **Learnings for future iterations:**
+  - Recomputation uses snapshot's activeCalculations inputValues + templates to re-run evaluateCalculation() — no takeoff records in snapshot, values are baked into inputs
+  - Line item comparison keys on `item_name|cost_code|item_type` triple; amounts aggregated per key before comparison
+  - Float comparison rounds to 2 decimal places to avoid noise: `Math.round(amt * 100) / 100`
+  - Cause tracing matches line item changes to input/catalog changes via template association — returns top 3 most specific causes
+  - CSV export uses escapeCSV() for proper quoting; Blob URL download pattern same as cost-budget module
+  - Version diff modal uses same `ev-detail-modal` wider class as version detail for consistent sizing
 ---

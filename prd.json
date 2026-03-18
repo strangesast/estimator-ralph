@@ -508,7 +508,7 @@
         "Typecheck passes"
       ],
       "priority": 21,
-      "passes": false,
+      "passes": true,
       "notes": "Determinism depends on all state being captured in the version snapshot (catalog pins, calculation template version pins, formula definitions)."
     },
     {
