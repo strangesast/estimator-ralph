@@ -360,7 +360,7 @@
         "Typecheck passes"
       ],
       "priority": 13,
-      "passes": false,
+      "passes": true,
       "notes": "This is where the estimator does most of their work. Instead of editing cells in a spreadsheet, they configure named inputs on named calculations and see outputs with plain-English explanations. They can see exactly how changing WastePercent from 5% to 8% changes the bag count and the total cost. Page header: 'Configure the calculations for this scope. Each calculation has inputs you provide and outputs the system computes. Expand any calculation to see its inputs and results.' Each input field should have: a label (e.g., 'Waste Percent'), a hint (e.g., 'Typical range: 3-10%'), a unit label (e.g., '%'), and the current default value pre-filled. Outputs should show both the value and the explanation inline — not hidden behind a click. When the estimator changes an input, highlight which outputs changed and show a brief 'recalculated' indicator."
     },
     {

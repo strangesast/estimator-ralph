@@ -52,6 +52,8 @@
 - Scope-based stage codes use `baseCode:scopeSelectionId` format (e.g., `material-takeoff:abc-123`)
 - Project sub-page pattern: breadcrumb + tabs + content; use `proj-breadcrumb`, `proj-tabs` CSS classes
 - Pinned catalog versions: projects store version IDs at creation time via `pinCurrentCatalogVersions()`
+- ActiveCalculation records: store per-scope-per-template input values, evaluated results, explanations, and takeoff assignments in `STORES.activeCalculations`
+- Downstream cascade pattern: when inputs change, find downstream deps via `calculationDependencies` store and auto-update their input values + re-evaluate
 
 ---
 
@@ -209,4 +211,18 @@
   - Web Worker for large files uses inline Blob URL with function stringification — fallback to main thread on error
   - Route: `#/project/{id}/material-takeoff/{scopeSelectionId}` renders takeoff import instead of placeholder
   - Sample CSV data includes 23 item-cost rows and 14 Construct Connect rows across 5 scopes
+---
+
+## 2026-03-18 - US-013
+- What was implemented: Scope configuration module — per-scope calculation setup with configurable inputs, takeoff partition assignment, explained outputs, add/remove calculations, upstream dependency display, downstream cascade recalculation, recalculation visual indicators, stage completion marking
+- Files changed: src/scope-configuration.js (new), src/app.js (route wiring for scope-configuration), src/styles.css (sc-* CSS classes)
+- **Learnings for future iterations:**
+  - Route: `#/project/{id}/scope-configuration/{scopeSelectionId}` renders scope config page
+  - ActiveCalculation records in `STORES.activeCalculations` store per-template input values, evaluated values, explanations, and takeoff assignments
+  - `evaluateAll(formulas, inputValues, {})` catalogs param must be `{}` not `[]`
+  - Upstream dependency wiring: if a formula's input is fed by an upstream template's output, show the upstream value inline instead of an editable field
+  - Downstream cascade: when inputs change, automatically update downstream calculations' input values and re-evaluate
+  - Takeoff assignment: `takeoffAssignments` field maps formula name → partition IDs; aggregated quantity sums `takeoff_quantity`/`result`/`quantity` fields from records
+  - `recalcIndicators` Set tracks which formulas changed for visual "recalculated" indicator with 3s fade animation
+  - Expandable cards pattern: module-scoped `expandedCalcs` Set tracks which calc cards are expanded
 ---
