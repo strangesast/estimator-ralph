@@ -79,6 +79,7 @@ import {
   getConstructConnectData,
   getConstructConnectMeta,
   importConstructConnectFromCSV,
+  exportConstructConnectCSV,
   CC_COLUMNS,
   CC_KEY_COLUMNS,
   CC_HEADERS,
@@ -935,6 +936,7 @@ async function renderProjectConstructConnect(projectId) {
     <div class="toolbar">
       <button class="btn btn-primary" id="btn-import-cc-view-csv">Import Construct Connect CSV</button>
       <input type="file" id="cc-view-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-secondary" id="btn-export-cc-csv" ${rows.length === 0 ? 'disabled' : ''}>Export CSV</button>
       <button class="btn btn-secondary" id="btn-toggle-cc-columns">${toggleLabel}</button>
       <span class="record-count">${rows.length} rows</span>
     </div>
@@ -963,6 +965,18 @@ async function renderProjectConstructConnect(projectId) {
         alert(`Successfully imported ${result.imported} rows (${result.hasTier2 ? '2-tier' : '1-tier'}).`);
       }
       renderProjectConstructConnect(projectId);
+    });
+  }
+
+  const exportBtn = document.getElementById('btn-export-cc-csv');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', async () => {
+      try {
+        const result = await exportConstructConnectCSV(projectId);
+        alert(`Exported ${result.rowCount} rows. Content hash: ${result.contentHash}`);
+      } catch (/** @type {any} */ err) {
+        alert('Export failed: ' + (err.message || err));
+      }
     });
   }
 

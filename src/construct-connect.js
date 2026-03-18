@@ -11,6 +11,18 @@ import {
   logAuditEvent,
 } from './db.js';
 
+/** CSV headers for 1-tier export. */
+const CSV_HEADERS_1TIER = ['No.', 'Notes', 'Bid Area Tier 1', 'Takeoff Item', 'Result', 'UOM', 'Bid Total', 'Subtotal'];
+
+/** CSV headers for 2-tier export. */
+const CSV_HEADERS_2TIER = ['No.', 'Notes', 'Bid Area Tier 1', 'Bid Area Tier 2', 'Takeoff Item', 'Result', 'UOM', 'Bid Total', 'Subtotal'];
+
+/** Column keys for 1-tier export. */
+const CSV_COLUMNS_1TIER = ['no', 'notes', 'bidAreaTier1', 'takeoffItem', 'result', 'uom', 'bidTotal', 'subtotal'];
+
+/** Column keys for 2-tier export. */
+const CSV_COLUMNS_2TIER = ['no', 'notes', 'bidAreaTier1', 'bidAreaTier2', 'takeoffItem', 'result', 'uom', 'bidTotal', 'subtotal'];
+
 /**
  * @typedef {Object} ConstructConnectRow
  * @property {string} id
@@ -283,4 +295,97 @@ export async function importConstructConnectFromCSV(projectId, csvString, source
   }
 
   return { imported: rows.length, warnings: allWarnings, rows, hasTier2 };
+}
+
+/**
+ * Escape a CSV field value per RFC 4180.
+ * @param {string} value
+ * @returns {string}
+ */
+function escapeCSVField(value) {
+  if (value.includes('"') || value.includes(',') || value.includes('\n') || value.includes('\r')) {
+    return '"' + value.replace(/"/g, '""') + '"';
+  }
+  return value;
+}
+
+/**
+ * Export construct connect rows to a deterministic CSV string.
+ * Handles both 1-tier and 2-tier structures based on the hasTier2 flag.
+ * @param {ConstructConnectRow[]} rows
+ * @param {boolean} hasTier2
+ * @returns {string}
+ */
+export function constructConnectToCSV(rows, hasTier2) {
+  const headers = hasTier2 ? CSV_HEADERS_2TIER : CSV_HEADERS_1TIER;
+  const columns = hasTier2 ? CSV_COLUMNS_2TIER : CSV_COLUMNS_1TIER;
+  const headerLine = headers.map(escapeCSVField).join(',');
+  const dataLines = rows.map((row) => {
+    const values = columns.map((col) => {
+      const val = /** @type {Record<string, any>} */ (row)[col];
+      return escapeCSVField(String(val ?? ''));
+    });
+    return values.join(',');
+  });
+  return headerLine + '\r\n' + dataLines.join('\r\n') + '\r\n';
+}
+
+/**
+ * Compute a simple hash of a string for audit logging (deterministic).
+ * @param {string} str
+ * @returns {string}
+ */
+function simpleHash(str) {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + ch;
+    hash |= 0;
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Export construct connect data as CSV file download and log an audit event.
+ * @param {string} projectId
+ * @param {string} [author]
+ * @returns {Promise<{ rowCount: number, contentHash: string }>}
+ */
+export async function exportConstructConnectCSV(projectId, author = 'user') {
+  const [rows, meta] = await Promise.all([
+    getConstructConnectData(projectId),
+    getConstructConnectMeta(projectId),
+  ]);
+
+  const hasTier2 = meta ? !!meta.hasTier2 : false;
+  const csvString = constructConnectToCSV(rows, hasTier2);
+  const contentHash = simpleHash(csvString);
+
+  await logAuditEvent(
+    'export_construct_connect',
+    'project',
+    projectId,
+    meta ? meta.version : '',
+    author,
+    {
+      format: 'construct_connect_csv',
+      rowCount: rows.length,
+      columnCount: hasTier2 ? CSV_COLUMNS_2TIER.length : CSV_COLUMNS_1TIER.length,
+      contentHash,
+      hasTier2,
+    }
+  );
+
+  // Trigger browser download
+  const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `construct-connect-export-${projectId.slice(0, 8)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  return { rowCount: rows.length, contentHash };
 }
