@@ -65,6 +65,14 @@ import {
   ITEM_COST_KEY_COLUMNS,
   ITEM_COST_HEADERS,
 } from './item-cost.js';
+import {
+  getConstructConnectData,
+  getConstructConnectMeta,
+  importConstructConnectFromCSV,
+  CC_COLUMNS,
+  CC_KEY_COLUMNS,
+  CC_HEADERS,
+} from './construct-connect.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -319,6 +327,10 @@ async function renderProjectDetail(params) {
     renderProjectItemCosts(projectId);
     return;
   }
+  if (subRoute === 'construct-connect') {
+    renderProjectConstructConnect(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -350,10 +362,13 @@ async function renderProjectDetail(params) {
     <div class="project-nav" style="margin-bottom:var(--spacing-md)">
       <a href="#/project/${escapeHtml(projectId)}/scopes" class="btn btn-secondary">Scopes &amp; Alternates</a>
       <a href="#/project/${escapeHtml(projectId)}/item-costs" class="btn btn-secondary">Item Cost Data</a>
+      <a href="#/project/${escapeHtml(projectId)}/construct-connect" class="btn btn-secondary">Construct Connect Data</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
       <input type="file" id="itemcost-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-primary" id="btn-import-cc-csv">Import Construct Connect CSV</button>
+      <input type="file" id="cc-csv-file-input" accept=".csv" style="display:none">
     </div>
     <div class="project-summary-grid">
       <div class="card">
@@ -394,6 +409,27 @@ async function renderProjectDetail(params) {
           (result.warnings.length > 10 ? `\n...and ${result.warnings.length - 10} more` : ''));
       } else {
         alert(`Successfully imported ${result.imported} rows.`);
+      }
+      renderProjectDetail(params);
+    });
+  }
+
+  // Construct Connect CSV import button
+  const importCCBtn = document.getElementById('btn-import-cc-csv');
+  const ccFileInput = /** @type {HTMLInputElement|null} */ (document.getElementById('cc-csv-file-input'));
+  if (importCCBtn && ccFileInput) {
+    importCCBtn.addEventListener('click', () => ccFileInput.click());
+    ccFileInput.addEventListener('change', async () => {
+      const file = ccFileInput.files && ccFileInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const result = await importConstructConnectFromCSV(projectId, text, file.name, 'user');
+      if (result.warnings.length > 0) {
+        alert(`Imported ${result.imported} rows (${result.hasTier2 ? '2-tier' : '1-tier'}) with ${result.warnings.length} warning(s).\n\n` +
+          result.warnings.slice(0, 10).map((/** @type {any} */ w) => `Row ${w.row}: ${w.message}`).join('\n') +
+          (result.warnings.length > 10 ? `\n...and ${result.warnings.length - 10} more` : ''));
+      } else {
+        alert(`Successfully imported ${result.imported} rows (${result.hasTier2 ? '2-tier' : '1-tier'}).`);
       }
       renderProjectDetail(params);
     });
@@ -492,6 +528,105 @@ async function renderProjectItemCosts(projectId) {
     toggleBtn.addEventListener('click', () => {
       itemCostsShowAll = !itemCostsShowAll;
       renderProjectItemCosts(projectId);
+    });
+  }
+}
+
+/** Whether to show all 9 columns or just key columns in the construct connect view. */
+let ccShowAll = false;
+
+/**
+ * Render the construct connect data view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectConstructConnect(projectId) {
+  renderMain(`<h2 class="view-title">Loading construct connect data...</h2>`);
+
+  const [project, rows, meta] = await Promise.all([
+    getProject(projectId),
+    getConstructConnectData(projectId),
+    getConstructConnectMeta(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const hasTier2 = meta ? !!meta.hasTier2 : false;
+  const metaInfo = meta
+    ? `<span class="version-badge">Imported ${escapeHtml(formatDate(meta.timestamp))}${meta.sourceFilename ? ` from ${escapeHtml(meta.sourceFilename)}` : ''}</span>` +
+      (meta.warningCount > 0 ? ` <span class="status-badge status-draft">${meta.warningCount} warning(s)</span>` : '') +
+      ` <span class="version-badge">${hasTier2 ? '2-tier' : '1-tier'}</span>`
+    : '';
+
+  // If not showing all columns and no tier2, use key columns (without bidAreaTier2)
+  const tableColumns = ccShowAll ? CC_COLUMNS : (hasTier2 ? CC_COLUMNS : CC_KEY_COLUMNS);
+
+  let tableHtml = '';
+  if (rows.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No Construct Connect data imported. Upload a Construct Connect CSV to get started.</p></div>`;
+  } else {
+    const headerRow = tableColumns
+      .map((col) => `<th>${/** @type {Record<string, any>} */ (CC_HEADERS)[col] || col}</th>`)
+      .join('');
+    const bodyRows = rows
+      .map(
+        (row) =>
+          '<tr>' +
+          tableColumns.map((col) => `<td>${escapeHtml(String(/** @type {Record<string, any>} */ (row)[col] ?? ''))}</td>`).join('') +
+          '</tr>'
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
+  const toggleLabel = ccShowAll ? 'Show Key Columns' : 'Show All Columns';
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; ${escapeHtml(project.name)}</a>
+      <h2 class="view-title">Construct Connect Data</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-import-cc-view-csv">Import Construct Connect CSV</button>
+      <input type="file" id="cc-view-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-secondary" id="btn-toggle-cc-columns">${toggleLabel}</button>
+      <span class="record-count">${rows.length} rows</span>
+    </div>
+    <div class="card">
+      ${tableHtml}
+    </div>
+  `);
+
+  // Event listeners
+  const importBtn = document.getElementById('btn-import-cc-view-csv');
+  const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById('cc-view-csv-file-input'));
+  const toggleBtn = document.getElementById('btn-toggle-cc-columns');
+
+  if (importBtn && fileInput) {
+    importBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const result = await importConstructConnectFromCSV(projectId, text, file.name, 'user');
+      if (result.warnings.length > 0) {
+        alert(`Imported ${result.imported} rows (${result.hasTier2 ? '2-tier' : '1-tier'}) with ${result.warnings.length} warning(s).\n\n` +
+          result.warnings.slice(0, 10).map((/** @type {any} */ w) => `Row ${w.row}: ${w.message}`).join('\n') +
+          (result.warnings.length > 10 ? `\n...and ${result.warnings.length - 10} more` : ''));
+      } else {
+        alert(`Successfully imported ${result.imported} rows (${result.hasTier2 ? '2-tier' : '1-tier'}).`);
+      }
+      renderProjectConstructConnect(projectId);
+    });
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      ccShowAll = !ccShowAll;
+      renderProjectConstructConnect(projectId);
     });
   }
 }
