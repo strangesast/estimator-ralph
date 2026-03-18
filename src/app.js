@@ -16,6 +16,7 @@ import { renderScopeConfiguration } from './scope-configuration.js';
 import { renderMaterialLineItems, renderLaborLineItems, renderEquipmentLineItems } from './line-item-views.js';
 import { renderCostBudget } from './cost-budget.js';
 import { renderRevenueBudget } from './revenue-budget.js';
+import { renderOverheadProfit } from './overhead-profit.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -170,8 +171,10 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
     case 'revenue-budget':
       await renderRevenueBudget(contentContainer, projectId);
       break;
-    case 'equipment-travel':
     case 'overhead-profit':
+      await renderOverheadProfit(contentContainer, projectId);
+      break;
+    case 'equipment-travel':
     case 'review':
       renderStagePlaceholder(contentContainer, projectId, subpage, scopeParam);
       break;
