@@ -467,7 +467,7 @@
         "Typecheck passes"
       ],
       "priority": 28,
-      "passes": false,
+      "passes": true,
       "notes": "Output must be line-for-line identical to the sample CSVs for validation."
     },
     {

@@ -416,3 +416,14 @@
   - The drill-down panel is positioned fixed at right edge, slides in/out via CSS transition
   - Route change in handleRoute() auto-closes the drill-down panel via closeDrillDown()
 ---
+
+## 2026-03-18 - US-028
+- What was implemented: Item cost CSV export — deterministic CSV generation with RFC 4180 escaping, browser download trigger, audit event logging with content hash
+- Files changed: src/item-cost.js (added `itemCostsToCSV()`, `exportItemCostsCSV()`, `escapeCSVField()`, `simpleHash()`), src/app.js (added export button + handler to item costs view)
+- **Learnings for future iterations:**
+  - Export pattern: generate CSV string → compute content hash → log audit event → trigger download via Blob URL + anchor click
+  - Use `\r\n` line endings for CSV to match RFC 4180 and Excel compatibility
+  - `escapeCSVField()` wraps fields containing commas, quotes, or newlines in double quotes; internal quotes become `""`
+  - Disable export button when no data loaded (`rows.length === 0`)
+  - `simpleHash()` provides a simple deterministic 32-bit hash for audit logging — sufficient for change detection, not cryptographic
+---

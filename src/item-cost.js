@@ -10,6 +10,14 @@ import {
   logAuditEvent,
 } from './db.js';
 
+/** CSV header names matching the expected export format. */
+const CSV_HEADERS = [
+  'Scope', 'Area Designation 1', 'Area Designation 2', 'Area Designation 3',
+  'Accounting Code', 'Item Name', 'Cost Type', 'Unit Cost', 'Takeoff Quantity',
+  'Purchase Unit', 'Extended Cost', 'Measured Quantity', 'Takeoff Unit',
+  'Plan Name', 'Item Description', 'Takeoff Name',
+];
+
 /**
  * @typedef {Object} ItemCostRow
  * @property {string} id
@@ -320,4 +328,91 @@ export async function importItemCostsFromCSV(projectId, csvString, sourceFilenam
   }
 
   return { imported: rows.length, warnings: allWarnings, rows };
+}
+
+/**
+ * Escape a CSV field value per RFC 4180.
+ * @param {string} value
+ * @returns {string}
+ */
+function escapeCSVField(value) {
+  if (value.includes('"') || value.includes(',') || value.includes('\n') || value.includes('\r')) {
+    return '"' + value.replace(/"/g, '""') + '"';
+  }
+  return value;
+}
+
+/**
+ * Export item cost rows to a deterministic CSV string.
+ * @param {ItemCostRow[]} rows
+ * @returns {string}
+ */
+export function itemCostsToCSV(rows) {
+  const headerLine = CSV_HEADERS.map(escapeCSVField).join(',');
+  const dataLines = rows.map((row) => {
+    const values = ITEM_COST_COLUMNS.map((col) => {
+      const val = /** @type {Record<string, any>} */ (row)[col];
+      return escapeCSVField(String(val ?? ''));
+    });
+    return values.join(',');
+  });
+  return headerLine + '\r\n' + dataLines.join('\r\n') + '\r\n';
+}
+
+/**
+ * Compute a simple hash of a string for audit logging (deterministic).
+ * @param {string} str
+ * @returns {string}
+ */
+function simpleHash(str) {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + ch;
+    hash |= 0; // Convert to 32bit integer
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Export item cost data as CSV file download and log an audit event.
+ * @param {string} projectId
+ * @param {string} [author]
+ * @returns {Promise<{ rowCount: number, contentHash: string }>}
+ */
+export async function exportItemCostsCSV(projectId, author = 'user') {
+  const [rows, meta] = await Promise.all([
+    getItemCosts(projectId),
+    getItemCostMeta(projectId),
+  ]);
+
+  const csvString = itemCostsToCSV(rows);
+  const contentHash = simpleHash(csvString);
+
+  await logAuditEvent(
+    'export_item_cost',
+    'project',
+    projectId,
+    meta ? meta.version : '',
+    author,
+    {
+      format: 'item_cost_csv',
+      rowCount: rows.length,
+      columnCount: ITEM_COST_COLUMNS.length,
+      contentHash,
+    }
+  );
+
+  // Trigger browser download
+  const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `item-cost-export-${projectId.slice(0, 8)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  return { rowCount: rows.length, contentHash };
 }

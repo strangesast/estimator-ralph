@@ -70,6 +70,7 @@ import {
   getItemCosts,
   getItemCostMeta,
   importItemCostsFromCSV,
+  exportItemCostsCSV,
   ITEM_COST_COLUMNS,
   ITEM_COST_KEY_COLUMNS,
   ITEM_COST_HEADERS,
@@ -815,6 +816,7 @@ async function renderProjectItemCosts(projectId) {
     <div class="toolbar">
       <button class="btn btn-primary" id="btn-import-ic-csv">Import Item Cost CSV</button>
       <input type="file" id="ic-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-secondary" id="btn-export-ic-csv"${rows.length === 0 ? ' disabled' : ''}>Export CSV</button>
       <button class="btn btn-secondary" id="btn-toggle-ic-columns">${toggleLabel}</button>
       <span class="record-count">${rows.length} rows</span>
     </div>
@@ -850,6 +852,18 @@ async function renderProjectItemCosts(projectId) {
         alert(`Successfully imported ${result.imported} rows. Transformation applied.`);
       }
       renderProjectItemCosts(projectId);
+    });
+  }
+
+  const exportBtn = document.getElementById('btn-export-ic-csv');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', async () => {
+      try {
+        const result = await exportItemCostsCSV(projectId, 'user');
+        alert(`Exported ${result.rowCount} rows to CSV.`);
+      } catch (err) {
+        alert('Export failed: ' + (err instanceof Error ? err.message : String(err)));
+      }
     });
   }
 
