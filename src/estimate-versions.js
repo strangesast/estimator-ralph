@@ -12,6 +12,12 @@ import {
   logAuditEvent,
   generateId,
 } from './db.js';
+import {
+  recomputeVersion,
+  diffVersions,
+  renderRecomputeResult,
+  renderDiffResult,
+} from './version-diff.js';
 
 // ===== Types =====
 
@@ -282,7 +288,12 @@ export async function renderEstimateVersions(container, projectId) {
     ),
     el('div', { className: 'toolbar__actions' },
       el('button', {
+        className: 'btn btn--secondary',
+        onClick: () => showCompareVersionsModal(container, projectId),
+      }, 'Compare Versions'),
+      el('button', {
         className: 'btn btn--primary',
+        style: { marginLeft: 'var(--space-sm)' },
         onClick: () => showCreateVersionModal(container, projectId),
       }, 'Create Version'),
     ),
@@ -352,6 +363,11 @@ function renderVersionRow(version, container, projectId) {
         className: 'btn btn--sm btn--secondary',
         onClick: () => showVersionDetail(container, projectId, version),
       }, 'View'),
+      el('button', {
+        className: 'btn btn--sm btn--secondary',
+        style: { marginLeft: 'var(--space-xs)' },
+        onClick: () => showRecomputeModal(container, projectId, version),
+      }, 'Recompute'),
     ),
   );
 }
@@ -660,4 +676,174 @@ function renderPinnedCatalogInfo(pinned) {
   }
 
   return el('div', { className: 'ev-pinned-list' }, ...items);
+}
+
+// ===== Recompute Modal =====
+
+/**
+ * Show recompute results for a version.
+ * @param {HTMLElement} container
+ * @param {string} projectId
+ * @param {EstimateVersion} version
+ */
+async function showRecomputeModal(container, projectId, version) {
+  if (!version.snapshotId) {
+    alert('This version does not have a snapshot to recompute.');
+    return;
+  }
+
+  const overlay = el('div', { className: 'modal-overlay' });
+  const close = () => overlay.remove();
+
+  const bodyContent = el('div', {},
+    el('div', { className: 'alert alert--info' }, 'Recomputing... This may take a moment.'),
+  );
+
+  const modal = el('div', { className: 'modal ev-detail-modal' },
+    el('div', { className: 'modal__header' },
+      el('h2', { className: 'modal__title' },
+        `Recompute v${version.version} \u2014 ${version.name || 'Unnamed'}`,
+      ),
+      el('button', { className: 'modal__close', onClick: close }, '\u00d7'),
+    ),
+    el('div', { className: 'modal__body' }, bodyContent),
+    el('div', { className: 'modal__footer' },
+      el('button', { className: 'btn btn--secondary', onClick: close }, 'Close'),
+    ),
+  );
+
+  overlay.appendChild(modal);
+  container.appendChild(overlay);
+
+  try {
+    const result = await recomputeVersion(version.id);
+    bodyContent.innerHTML = '';
+    bodyContent.appendChild(renderRecomputeResult(result, `v${version.version}`));
+  } catch (/** @type {any} */ err) {
+    bodyContent.innerHTML = '';
+    bodyContent.appendChild(
+      el('div', { className: 'alert alert--error' },
+        `Recomputation failed: ${err.message || 'Unknown error'}`,
+      ),
+    );
+  }
+}
+
+// ===== Compare Versions Modal =====
+
+/**
+ * Show a modal to select two versions and compare them.
+ * @param {HTMLElement} container
+ * @param {string} projectId
+ */
+async function showCompareVersionsModal(container, projectId) {
+  const versions = await getProjectVersions(projectId);
+  const namedVersions = versions.filter((v) => v.snapshotId);
+
+  if (namedVersions.length < 2) {
+    alert('You need at least 2 saved versions to compare.');
+    return;
+  }
+
+  const overlay = el('div', { className: 'modal-overlay' });
+  const close = () => overlay.remove();
+
+  /**
+   * @param {string} id
+   * @param {string} label
+   * @returns {HTMLElement}
+   */
+  function buildVersionSelect(id, label) {
+    const select = el('select', { className: 'form-input', id });
+    for (const v of namedVersions) {
+      const option = /** @type {HTMLOptionElement} */ (document.createElement('option'));
+      option.value = v.id;
+      option.textContent = `v${v.version} \u2014 ${v.name || 'Unnamed'} (${formatTimestamp(v.createdAt)})`;
+      select.appendChild(option);
+    }
+    return el('div', { className: 'form-group' },
+      el('label', { className: 'form-label', for: id }, label),
+      select,
+    );
+  }
+
+  const resultContainer = el('div', { id: 'vd-compare-result' });
+
+  const modal = el('div', { className: 'modal ev-detail-modal' },
+    el('div', { className: 'modal__header' },
+      el('h2', { className: 'modal__title' }, 'Compare Versions'),
+      el('button', { className: 'modal__close', onClick: close }, '\u00d7'),
+    ),
+    el('div', { className: 'modal__body' },
+      el('div', { className: 'form-row' },
+        buildVersionSelect('vd-version-a', 'Version A (Old)'),
+        buildVersionSelect('vd-version-b', 'Version B (New)'),
+      ),
+      el('div', { style: { marginTop: 'var(--space-md)', marginBottom: 'var(--space-md)' } },
+        el('button', {
+          className: 'btn btn--primary',
+          id: 'vd-compare-btn',
+          onClick: async () => {
+            const selectA = /** @type {HTMLSelectElement|null} */ (document.getElementById('vd-version-a'));
+            const selectB = /** @type {HTMLSelectElement|null} */ (document.getElementById('vd-version-b'));
+            if (!selectA || !selectB) return;
+
+            const idA = selectA.value;
+            const idB = selectB.value;
+            if (idA === idB) {
+              alert('Please select two different versions to compare.');
+              return;
+            }
+
+            const btn = document.getElementById('vd-compare-btn');
+            if (btn) {
+              btn.setAttribute('disabled', 'true');
+              btn.textContent = 'Comparing...';
+            }
+
+            resultContainer.innerHTML = '';
+            resultContainer.appendChild(
+              el('div', { className: 'alert alert--info' }, 'Computing diff...'),
+            );
+
+            try {
+              const vA = namedVersions.find(v => v.id === idA);
+              const vB = namedVersions.find(v => v.id === idB);
+              const labelA = vA ? `v${vA.version}` : 'Version A';
+              const labelB = vB ? `v${vB.version}` : 'Version B';
+
+              const diff = await diffVersions(idA, idB);
+              resultContainer.innerHTML = '';
+              resultContainer.appendChild(renderDiffResult(diff, labelA, labelB));
+            } catch (/** @type {any} */ err) {
+              resultContainer.innerHTML = '';
+              resultContainer.appendChild(
+                el('div', { className: 'alert alert--error' },
+                  `Diff failed: ${err.message || 'Unknown error'}`,
+                ),
+              );
+            }
+
+            if (btn) {
+              btn.removeAttribute('disabled');
+              btn.textContent = 'Compare';
+            }
+          },
+        }, 'Compare'),
+      ),
+      resultContainer,
+    ),
+    el('div', { className: 'modal__footer' },
+      el('button', { className: 'btn btn--secondary', onClick: close }, 'Close'),
+    ),
+  );
+
+  // Default version B to second entry if available
+  overlay.appendChild(modal);
+  container.appendChild(overlay);
+
+  const selectB = /** @type {HTMLSelectElement|null} */ (document.getElementById('vd-version-b'));
+  if (selectB && namedVersions.length >= 2) {
+    selectB.selectedIndex = 1;
+  }
 }
