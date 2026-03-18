@@ -45,7 +45,11 @@
 - Cross-template dependency graph: `buildTemplateDependencyGraph()`, `getTemplateEvaluationOrder()`, `detectCycle()`, `getDownstreamTemplates()` in `calculation-dependencies.js`
 - SVG flow diagram pattern: use `document.createElementNS('http://www.w3.org/2000/svg', ...)` for SVG elements inside vanilla JS modules
 - Cast `getAllRecords()` return to specific types: `/** @type {MyType[]} */ (await getAllRecords(STORES.xxx))`
-- Dynamic routing: `matchProjectRoute()` in app.js handles `project/{id}/{subpage}` — extend regex for new sub-pages
+- Dynamic routing: `matchProjectRoute()` in app.js handles `project/{id}/{subpage}` and `project/{id}/{subpage}/{scopeId}` — extend regex for new sub-pages
+- Workflow sidebar: `buildWorkflowLayout()` wraps project pages in a `.wf-layout` grid with sidebar + content
+- Workflow stage generation: `generateWorkflowStages()` in workflow.js creates concrete stages from stage templates + active scopes
+- Stage completion persistence: `workflowStageCompletions` store in IndexedDB, accessed via `loadCompletionMap()`/`setStageCompletion()`
+- Scope-based stage codes use `baseCode:scopeSelectionId` format (e.g., `material-takeoff:abc-123`)
 - Project sub-page pattern: breadcrumb + tabs + content; use `proj-breadcrumb`, `proj-tabs` CSS classes
 - Pinned catalog versions: projects store version IDs at creation time via `pinCurrentCatalogVersions()`
 
@@ -177,4 +181,17 @@
   - Template matching for scope activation: `default_calculation_templates` on scope definitions are code strings, matched against template names via case-insensitive partial match
   - Pinned catalog versions store the version ID from `catalogVersions` store at project creation time — future stories should use these pinned versions instead of live catalog data
   - Workflow stages are generated dynamically from active scope selections — each scope gets 3 ordered steps (import takeoff, configure inputs, review outputs)
+---
+
+## 2026-03-18 - US-011
+- What was implemented: Workflow stages module with guided estimation process — workflow stage schema (code, label, display_order, is_scope_based, scope_category, dependencies, is_required), default stage templates (Overview → Scope Definition → [per-scope: Scope Configuration, Material Takeoff, Labor] → Equipment & Travel → Overhead & Profit → Review), dynamic scope-based stage generation, stage completion tracking in IndexedDB, workflow sidebar navigation within project pages showing completion status indicators and tooltips, prerequisite checking with blocking messages, route mapping for all stage types including scope-parameterized routes, placeholder pages for not-yet-implemented stages
+- Files changed: src/workflow.js (new), src/app.js (expanded project routing + workflow layout integration), src/db.js (DB_VERSION 4, new `workflowStageCompletions` store), src/projects.js (removed old generateWorkflowStages, added renderStagePlaceholder export), src/styles.css (wf-layout, wf-sidebar, wf-content styles)
+- **Learnings for future iterations:**
+  - Workflow sidebar wraps all project sub-pages via `buildWorkflowLayout()` — creates a `.wf-layout` grid with sidebar + content
+  - Scope-based stages use `baseCode:scopeSelectionId` format for unique codes (e.g., `material-takeoff:uuid`)
+  - `matchProjectRoute()` now handles both simple routes (`project/{id}/overview`) and scope-parameterized routes (`project/{id}/material-takeoff/{scopeId}`)
+  - Stage templates define the structure; `generateWorkflowStages()` expands scope-based templates per active scope selection
+  - Prerequisites are checked via `arePrerequisitesMet()` — blocked stages show warning icon and prevent navigation
+  - DB version bumped to 4 for new `workflowStageCompletions` store
+  - `renderProjectPage()` in app.js is the single entry point for all project sub-pages — wraps content in workflow layout
 ---

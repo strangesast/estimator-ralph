@@ -319,7 +319,7 @@
         "Typecheck passes"
       ],
       "priority": 11,
-      "passes": false,
+      "passes": true,
       "notes": "Replaces flat navigation (Material Cost Entry, Consolidated L&M, etc.) with a structured workflow. The estimator sees meaningful steps ('Material Takeoff - Gypsum Underlayment') not Excel sheet names. Each stage in the sidebar should show a brief tooltip on hover explaining what that step involves. Incomplete stages should show what's needed: 'Awaiting takeoff data import' or 'Configure calculation inputs'. The workflow sidebar header should say: 'Complete each step in order. Some steps depend on earlier ones \u2014 the system will tell you if prerequisites are missing.'"
     },
     {
