@@ -16,7 +16,8 @@
 - Column toggle pattern: module-level boolean flag + re-render to switch between key/full column views
 - Computed fields pattern: recalculate on every CRUD/import via a pure function, skip those fields in form inputs
 - Project sub-routes: `#/project/{id}/scopes` — renderProjectDetail dispatches to sub-view based on params[1]
-- Per-project data (scopes, imports) stored in `estimates` store keyed by `{type}_{projectId}` (e.g., `scopes_abc123`)
+- Per-project data (scopes, imports) stored in `estimates` store keyed by `{type}_{projectId}` (e.g., `scopes_abc123`, `itemcost_abc123`)
+- Import modules store metadata (sourceFilename, warningCount, timestamp) alongside data for audit trail display
 
 ---
 
@@ -92,4 +93,16 @@
   - The `scope-` prefix is used for scope data-action attributes to avoid conflicts with other views
   - ScopeEntry typedef must include ALL 55 properties or TypeScript will error on object literals with unknown properties
   - Dynamic import `await import('./cost-codes.js')` used in scopes.js to access `parseCSV()` without a static circular dependency
+---
+
+## 2026-03-18 - US-008
+- What was implemented: Item cost CSV import with 16-column schema, per-project storage in `estimates` store, validation (required fields, numeric checks, unit type validation), import warnings display, UI view at #/project/{id}/item-costs with table and column toggle, import button on project detail page, audit logging
+- Files changed: src/item-cost.js (new), src/app.js, prd.json
+- **Learnings for future iterations:**
+  - Item cost data stored in `estimates` store keyed by `itemcost_{projectId}` (same pattern as scopes)
+  - Valid units: SF, HR, EA, LF, CY, ROLL, GALLON, BUCKET, TN, BAG, SAUSAGE, PCS, CASE, LS, BDFT
+  - CSV headers are consistent across all 17 example projects: Scope, Area Designation 1-3, Accounting Code, Item Name, Cost Type, Unit Cost, Takeoff Quantity, Purchase Unit, Extended Cost, Measured Quantity, Takeoff Unit, Plan Name, Item Description, Takeoff Name
+  - Use `/** @type {Record<string, any>} */ (HEADERS_OBJ)[col]` pattern when dynamically indexing typed header objects
+  - Import metadata (sourceFilename, warningCount, timestamp) stored alongside data for audit/display
+  - The `ic-` prefix is used for item cost data-action attributes to avoid conflicts
 ---
