@@ -598,6 +598,120 @@ select.form-input {
   font-weight: 500;
 }
 
+/* ===== Scope Accordion ===== */
+.scope-accordion {
+  margin-bottom: var(--space-sm);
+}
+
+.scope-accordion__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--transition);
+  user-select: none;
+}
+
+.scope-accordion__header:hover {
+  background: var(--color-bg);
+}
+
+.scope-accordion__icon {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  width: 1em;
+}
+
+.scope-accordion__title {
+  font-weight: 600;
+  font-size: var(--font-size-md);
+}
+
+.scope-accordion__body {
+  padding: var(--space-sm) 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+/* ===== Scope Card ===== */
+.scope-card {
+  padding: var(--space-md) var(--space-lg);
+}
+
+.scope-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+
+.scope-card__title-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+.scope-card__code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+}
+
+.scope-card__name {
+  font-weight: 500;
+  font-size: var(--font-size-md);
+}
+
+.scope-card__actions {
+  display: flex;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+}
+
+.scope-card__description {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-sm);
+  line-height: 1.6;
+}
+
+.scope-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xs);
+}
+
+.scope-card__tags-label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.scope-card__tag {
+  display: inline-block;
+  padding: 1px var(--space-sm);
+  font-size: var(--font-size-xs);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+}
+
+.scope-card__tag--template {
+  background: var(--color-primary-light);
+  border-color: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
 /* ===== Utility ===== */
 .sr-only {
   position: absolute;
