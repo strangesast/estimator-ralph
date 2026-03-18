@@ -64,6 +64,8 @@
 - Cost budget route: `#/project/{id}/cost-budget` — groups all line items by division (inferred from cost code prefix) + account_group
 - CSV export pattern: deterministic output (sorted, fixed decimal), Blob URL download, audit event logging
 - Revenue pricing route: `#/project/{id}/revenue-budget` — proportional allocation, not markup; GP% is derived, not input
+- Overhead & profit route: `#/project/{id}/overhead-profit` — rates persisted in `overheadProfitRates` store
+- DocumentFragment cannot be cast to HTMLElement — use append-to-parent pattern instead of returning fragments from builder functions
 
 ---
 
@@ -283,4 +285,16 @@
   - Total price distribution: each scope gets totalPrice × (scopeCost / grandCost)
   - Inner async functions in render need explicit JSDoc `@param` annotations for typecheck — implicit `any` not allowed
   - Route: `#/project/{id}/revenue-budget` added to both the regex pattern and the switch case in app.js
+---
+
+## 2026-03-18 - US-018
+- What was implemented: Overhead & Profit module — markup view at `#/project/{id}/overhead-profit` with configurable overhead_rate, profit_rate, and optional contingency_rate (all as percentages). Features: rate input fields with percentage hints and info icon explaining overhead, natural-language summary breakdown ("Direct Costs: $X + Overhead (Y%): $Z + Profit (W%): $V = Grand Total: $T"), clickable amounts opening inline explanation panels showing full derivation chain, category distribution table showing how overhead/profit distributes across cost categories, recalculation flagging for dependent budgets, audit event logging.
+- Files changed: src/overhead-profit.js (new), src/app.js (routing + import), src/db.js (DB_VERSION 6, new `overheadProfitRates` store), src/styles.css (op-* CSS classes)
+- **Learnings for future iterations:**
+  - DocumentFragment cannot be cast to HTMLElement — use append-to-parent pattern instead of returning fragments
+  - Overhead formula: overhead_amount = direct_cost_subtotal × overhead_rate/100
+  - Profit formula: profit_amount = (direct_cost_subtotal + overhead_amount) × profit_rate/100
+  - Contingency is optional, applied last: (direct + overhead + profit) × contingency_rate/100
+  - `overheadProfitRates` store persists rates per project
+  - Route: `#/project/{id}/overhead-profit` was already in regex and workflow stage templates — just needed switch case wiring
 ---

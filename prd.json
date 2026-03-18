@@ -457,7 +457,7 @@
         "Typecheck passes"
       ],
       "priority": 18,
-      "passes": false,
+      "passes": true,
       "notes": "Overhead and profit are modeled as downstream calculation templates (not hardcoded arithmetic) so the configurer can customize the markup chain for different types of work. Each rate input should have a hint: 'Enter as a percentage (e.g., 15 for 15%)'. The summary should read like a natural breakdown the estimator could show a client: 'Direct Costs: $65,000 + Overhead (12%): $7,800 + Profit (10%): $7,280 = Grand Total: $80,080'. Info icon on 'overhead' explaining: 'Overhead covers indirect costs not tied to a specific scope \u2014 office rent, insurance, management salaries, etc.'"
     },
     {
