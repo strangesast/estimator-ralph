@@ -633,6 +633,10 @@ async function renderProjectDetail(params) {
     renderProjectTasks(projectId);
     return;
   }
+  if (subRoute === 'dashboard') {
+    renderProjectDashboard(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -662,6 +666,7 @@ async function renderProjectDetail(params) {
       <span class="version-badge">v${project.version || 1}</span>
     </div>
     <div class="project-nav" style="margin-bottom:var(--spacing-md)">
+      <a href="#/project/${escapeHtml(projectId)}/dashboard" class="btn btn-primary">Dashboard</a>
       <a href="#/project/${escapeHtml(projectId)}/scopes" class="btn btn-secondary">Scopes &amp; Alternates</a>
       <a href="#/project/${escapeHtml(projectId)}/item-costs" class="btn btn-secondary">Item Cost Data</a>
       <a href="#/project/${escapeHtml(projectId)}/construct-connect" class="btn btn-secondary">Construct Connect Data</a>
@@ -4830,6 +4835,235 @@ async function renderProjectTasks(projectId) {
         if (kev.key === 'Escape') { kev.preventDefault(); inputEl.removeEventListener('blur', save); cancel(); }
       });
     }
+  });
+}
+
+// --- Dashboard ---
+
+/**
+ * Format a number as USD currency string.
+ * @param {number} value
+ * @returns {string}
+ */
+function formatCurrency(value) {
+  return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
+ * Render the project dashboard view.
+ * @param {string} projectId
+ */
+async function renderProjectDashboard(projectId) {
+  renderMain(`<h2 class="view-title">Loading Dashboard...</h2>`);
+
+  const startTime = performance.now();
+
+  const [project, costBudgetResult, revBudgetResult] = await Promise.all([
+    getProject(projectId),
+    getCostBudgetData(projectId),
+    getRevenueBudgetData(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const costSummary = getCostBudgetSummary(costBudgetResult.budgetRows);
+  const revSummary = getRevenueBudgetSummary(revBudgetResult.rbRows);
+
+  const hasCostData = costBudgetResult.budgetRows.length > 0;
+  const hasRevData = revBudgetResult.rbRows.length > 0;
+
+  const loadTime = Math.round(performance.now() - startTime);
+
+  if (!hasCostData && !hasRevData) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">Dashboard &mdash; ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No budget data available</h3>
+        <p>Generate upstream cost data first (Cost Budget and Revenue Budget), then return here.</p>
+        <a href="#/project/${escapeHtml(projectId)}/cost-budget" class="btn btn-primary">Go to Cost Budget</a>
+      </div>
+    `);
+    return;
+  }
+
+  const margin = revSummary.totalMargin;
+  const marginClass = margin >= 0 ? 'positive' : 'negative';
+  const marginPctDisplay = revSummary.marginPct.toFixed(1) + '%';
+
+  // Build division-level breakdown from cost budget rows
+  let breakdownHtml = '';
+  for (const row of costBudgetResult.budgetRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    breakdownHtml += `<tr>
+      <td>${escapeHtml(String(r.division || ''))}</td>
+      <td>${escapeHtml(String(r.description || ''))}</td>
+      <td class="numeric" data-dd-row="${costBudgetResult.budgetRows.indexOf(row)}" data-dd-col="laborCost" data-dd-sheet="budget">${formatCurrency(r.laborCost || 0)}</td>
+      <td class="numeric" data-dd-row="${costBudgetResult.budgetRows.indexOf(row)}" data-dd-col="materialCost" data-dd-sheet="budget">${formatCurrency(r.materialCost || 0)}</td>
+      <td class="numeric" data-dd-row="${costBudgetResult.budgetRows.indexOf(row)}" data-dd-col="equipmentCost" data-dd-sheet="budget">${formatCurrency(r.equipmentCost || 0)}</td>
+      <td class="numeric" data-dd-row="${costBudgetResult.budgetRows.indexOf(row)}" data-dd-col="otherCost" data-dd-sheet="budget">${formatCurrency(r.otherCost || 0)}</td>
+      <td class="numeric" style="font-weight:600">${formatCurrency((r.laborCost || 0) + (r.materialCost || 0) + (r.equipmentCost || 0) + (r.otherCost || 0))}</td>
+    </tr>`;
+  }
+
+  // Revenue breakdown from revenue budget rows
+  let revBreakdownHtml = '';
+  for (const row of revBudgetResult.rbRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const rowMargin = (r.totalRevenue || 0) - (r.totalCost || 0);
+    const rowMarginPct = r.totalRevenue > 0 ? ((rowMargin / r.totalRevenue) * 100).toFixed(1) : '0.0';
+    revBreakdownHtml += `<tr>
+      <td>${escapeHtml(String(r.division || ''))}</td>
+      <td>${escapeHtml(String(r.description || ''))}</td>
+      <td class="numeric">${formatCurrency(r.totalCost || 0)}</td>
+      <td class="numeric">${formatCurrency(r.totalRevenue || 0)}</td>
+      <td class="numeric ${rowMargin >= 0 ? 'positive' : 'negative'}" style="color:${rowMargin >= 0 ? 'var(--color-success)' : 'var(--color-danger)'}">${formatCurrency(rowMargin)}</td>
+      <td class="numeric">${rowMarginPct}%</td>
+    </tr>`;
+  }
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Dashboard &mdash; ${escapeHtml(project.name)}</h2>
+      <span class="text-muted" style="font-size:var(--font-size-sm)">Loaded in ${loadTime}ms</span>
+    </div>
+
+    <div class="dashboard-grid">
+      <div class="dashboard-card" id="dash-material" data-section="cost-breakdown">
+        <div class="dashboard-card-label">Total Material Cost</div>
+        <div class="dashboard-card-value">${formatCurrency(costSummary.totalMaterialCost)}</div>
+      </div>
+      <div class="dashboard-card" id="dash-labor" data-section="cost-breakdown">
+        <div class="dashboard-card-label">Total Labor Cost</div>
+        <div class="dashboard-card-value">${formatCurrency(costSummary.totalLaborCost)}</div>
+      </div>
+      <div class="dashboard-card" id="dash-other" data-section="cost-breakdown">
+        <div class="dashboard-card-label">Total Other Costs</div>
+        <div class="dashboard-card-value">${formatCurrency(costSummary.totalEquipmentCost + costSummary.totalOtherCost)}</div>
+      </div>
+      <div class="dashboard-card" id="dash-grand" data-section="cost-breakdown">
+        <div class="dashboard-card-label">Grand Total Cost</div>
+        <div class="dashboard-card-value">${formatCurrency(costSummary.grandTotal)}</div>
+      </div>
+      <div class="dashboard-card" id="dash-revenue" data-section="revenue-breakdown">
+        <div class="dashboard-card-label">Total Revenue</div>
+        <div class="dashboard-card-value">${formatCurrency(revSummary.totalRevenue)}</div>
+      </div>
+      <div class="dashboard-card" id="dash-margin" data-section="revenue-breakdown">
+        <div class="dashboard-card-label">Margin (${marginPctDisplay})</div>
+        <div class="dashboard-card-value ${marginClass}">${formatCurrency(margin)}</div>
+      </div>
+    </div>
+
+    <div class="dashboard-breakdown" id="cost-breakdown-section">
+      <div class="card">
+        <h3 class="card-title">Cost Breakdown by Division</h3>
+        <table class="dashboard-breakdown-table" id="dash-cost-table">
+          <thead>
+            <tr>
+              <th>Division</th>
+              <th>Description</th>
+              <th style="text-align:right">Labor</th>
+              <th style="text-align:right">Material</th>
+              <th style="text-align:right">Equipment</th>
+              <th style="text-align:right">Other</th>
+              <th style="text-align:right">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${breakdownHtml}
+            <tr class="totals-row">
+              <td></td>
+              <td>TOTAL</td>
+              <td class="numeric">${formatCurrency(costSummary.totalLaborCost)}</td>
+              <td class="numeric">${formatCurrency(costSummary.totalMaterialCost)}</td>
+              <td class="numeric">${formatCurrency(costSummary.totalEquipmentCost)}</td>
+              <td class="numeric">${formatCurrency(costSummary.totalOtherCost)}</td>
+              <td class="numeric">${formatCurrency(costSummary.grandTotal)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="dashboard-breakdown" id="revenue-breakdown-section" style="margin-top:var(--spacing-lg)">
+      <div class="card">
+        <h3 class="card-title">Revenue &amp; Margin by Division</h3>
+        <table class="dashboard-breakdown-table" id="dash-rev-table">
+          <thead>
+            <tr>
+              <th>Division</th>
+              <th>Description</th>
+              <th style="text-align:right">Cost</th>
+              <th style="text-align:right">Revenue</th>
+              <th style="text-align:right">Margin</th>
+              <th style="text-align:right">Margin %</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${revBreakdownHtml}
+            <tr class="totals-row">
+              <td></td>
+              <td>TOTAL</td>
+              <td class="numeric">${formatCurrency(revSummary.totalCost)}</td>
+              <td class="numeric">${formatCurrency(revSummary.totalRevenue)}</td>
+              <td class="numeric" style="color:${margin >= 0 ? 'var(--color-success)' : 'var(--color-danger)'}">${formatCurrency(margin)}</td>
+              <td class="numeric">${marginPctDisplay}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `);
+
+  // Drill-down: attach to cost breakdown table
+  const costTable = document.getElementById('dash-cost-table');
+  if (costTable) {
+    const costProvider = buildFormulaProvider(
+      'Cost Budget',
+      (rowIdx, field) => getCostBudgetFormulaInfo('budget', rowIdx, field),
+      (field) => 'computed',
+      (rowIdx, field) => {
+        const row = /** @type {Record<string, any>} */ (costBudgetResult.budgetRows[rowIdx]);
+        return row ? row[field] : undefined;
+      }
+    );
+    attachDrillDownHandler(costTable, costProvider);
+  }
+
+  // Drill-down: attach to revenue breakdown table
+  const revTable = document.getElementById('dash-rev-table');
+  if (revTable) {
+    const revProvider = buildFormulaProvider(
+      'Revenue Budget',
+      (rowIdx, field) => getRevenueBudgetFormulaInfo('budget', rowIdx, field),
+      (field) => 'computed',
+      (rowIdx, field) => {
+        const row = /** @type {Record<string, any>} */ (revBudgetResult.rbRows[rowIdx]);
+        return row ? row[field] : undefined;
+      }
+    );
+    attachDrillDownHandler(revTable, revProvider);
+  }
+
+  // Card click → scroll to breakdown section
+  const cards = document.querySelectorAll('.dashboard-card[data-section]');
+  cards.forEach((card) => {
+    card.addEventListener('click', () => {
+      const section = card.getAttribute('data-section');
+      const target = document.getElementById(section + '-section');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
   });
 }
 
