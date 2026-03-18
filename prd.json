@@ -244,7 +244,7 @@
         "Typecheck passes"
       ],
       "priority": 7,
-      "passes": false,
+      "passes": true,
       "notes": "Scopes replace the flat 'Scopes Alternates' sheet. Each scope represents a logical unit of work (a trade, a system, an area) that gets its own calculations, line items, and budget section. Configurers define them; estimators select them. Sample data includes 3-5 pre-built scope definitions. The scope definition list should have a page header: 'Scope definitions are reusable templates for types of work. Each scope you create here becomes available to all estimators when they set up a project.'"
     },
     {
