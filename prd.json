@@ -110,7 +110,7 @@
         "Typecheck passes"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "Maps to the 'Project Summary' and 'Selection Sheet' Excel sheets."
     },
     {

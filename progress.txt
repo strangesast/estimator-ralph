@@ -7,6 +7,8 @@
 - IndexedDB database name: `excel-estimates`, stores: projects, catalogs, catalog_versions, estimates, estimate_versions, audit_log
 - CSS design system uses custom properties in `:root` (see `src/styles.css`)
 - Catalog CRUD pattern: store full item array as catalog version data via `createCatalogVersion()`, read via `getLatestCatalogVersion()`
+- Project CRUD uses `projects` IndexedDB store directly (not catalog versioning) — projects are mutable entities with their own version counter
+- Router handles nested routes like `/project/{id}` via params array from `parseHash()` — path is first segment, params are remaining segments
 - Use `/** @type {Record<string, any>} */ (obj)[col]` to dynamically index typed objects (avoids TS7053)
 - Reusable `parseCSV()` in `src/cost-codes.js` handles quoted fields — import it in other catalog modules
 - Each catalog module exports: COLUMNS array, KEY_COLUMNS array (for default view), HEADERS map, CRUD functions, CSV import, version getter
@@ -65,4 +67,16 @@
   - Breakdown modal pattern: separate modal with computed table showing each burden component and formula derivation
   - The `wc-` prefix is used for wage calculator data-action attributes to avoid conflicts
   - BURDEN_COLUMNS array defines which fields are summed for total burden — useful for the calculation engine later
+---
+
+## 2026-03-18 - US-006
+- What was implemented: Project creation and project list with full CRUD, project detail/summary view at #/project/{id}, catalog version pinning at creation, audit logging
+- Files changed: src/projects.js (new), src/app.js, src/styles.css
+- **Learnings for future iterations:**
+  - Projects use the `projects` IndexedDB store directly via putRecord/getRecord (not catalog versioning pattern)
+  - Project creation captures current catalog version IDs (costCodeVersionId, materialCodeVersionId, wageVersionId) for pinning
+  - Router params: `parseHash()` returns `{ path, params }` where params are URL segments after the first — e.g. `#/project/abc` → path='/project', params=['abc']
+  - Use `data-action="proj-edit"` prefix pattern for project action buttons to avoid conflicts
+  - Clicking table rows navigates to detail, but action buttons use `e.stopPropagation()` to prevent navigation
+  - Status badge CSS classes: `.status-draft`, `.status-active`, `.status-complete`
 ---
