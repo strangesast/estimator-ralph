@@ -138,9 +138,19 @@ const DEFAULT_STAGE_TEMPLATES = [
     tooltip: 'Apply overhead and profit markups to the estimate.',
   },
   {
+    code: 'tasks',
+    label: 'Tasks',
+    display_order: 8,
+    is_scope_based: false,
+    scope_category: null,
+    dependencies: ['overview'],
+    is_required: false,
+    tooltip: 'Track remaining work — auto-generated from workflow stages and manual ad-hoc items.',
+  },
+  {
     code: 'review',
     label: 'Review',
-    display_order: 8,
+    display_order: 9,
     is_scope_based: false,
     scope_category: null,
     dependencies: ['overhead-profit'],
@@ -322,6 +332,8 @@ export function getStageRoute(projectId, stage) {
       return `#/project/${projectId}/equipment-travel`;
     case 'overhead-profit':
       return `#/project/${projectId}/overhead-profit`;
+    case 'tasks':
+      return `#/project/${projectId}/tasks`;
     case 'review':
       return `#/project/${projectId}/review`;
     default:
@@ -513,6 +525,8 @@ export function getActiveStageCode(subpage, scopeParam) {
       return 'review';
     case 'change-orders':
       return 'overview';
+    case 'tasks':
+      return 'tasks';
     case 'review':
       return 'review';
     default:

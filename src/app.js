@@ -22,6 +22,7 @@ import { renderEstimateVersions } from './estimate-versions.js';
 import { renderCatalogUpgrade } from './catalog-upgrade.js';
 import { renderProposal } from './proposal.js';
 import { renderChangeOrders } from './change-orders.js';
+import { renderTasks } from './tasks.js';
 import { renderAuditLog } from './audit-log.js';
 import { renderEstimateTemplates } from './estimate-templates.js';
 import { renderValidation } from './validation.js';
@@ -95,7 +96,7 @@ function matchProjectRoute(path) {
     return { projectId: scopeMatch[1], subpage: scopeMatch[2], scopeParam: scopeMatch[3] };
   }
   // Match simple routes: project/{id}/{subpage}
-  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|cost-budget|revenue-budget|equipment-travel|overhead-profit|dashboard|versions|catalog-upgrade|proposal|change-orders|review)$/);
+  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|cost-budget|revenue-budget|equipment-travel|overhead-profit|dashboard|versions|catalog-upgrade|proposal|change-orders|tasks|review)$/);
   if (!match) return null;
   return { projectId: match[1], subpage: match[2], scopeParam: null };
 }
@@ -203,6 +204,9 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
       break;
     case 'change-orders':
       await renderChangeOrders(contentContainer, projectId);
+      break;
+    case 'tasks':
+      await renderTasks(contentContainer, projectId);
       break;
     case 'equipment-travel':
     case 'review':
