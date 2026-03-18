@@ -334,6 +334,15 @@ import {
   previewUpgrade,
   applyUpgrade,
 } from './catalog-upgrade.js';
+import {
+  SAMPLE_PROJECTS,
+  loadAllSampleProjects,
+  loadSampleProject,
+} from './sample-data.js';
+import {
+  validateAllProjects,
+  validateProject,
+} from './validation.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -345,6 +354,8 @@ const routes = {
   '/material-codes': renderMaterialCodes,
   '/wage-calculator': renderWageCalculator,
   '/audit-log': renderAuditLog,
+  '/sample-data': renderSampleData,
+  '/validation': renderValidation,
 };
 
 /**
@@ -6226,6 +6237,184 @@ async function renderCatalogPins(projectId) {
       } finally {
         applyBtn.disabled = false;
         applyBtn.textContent = 'Apply Upgrade';
+      }
+    });
+  }
+}
+
+// --- Sample Data View ---
+
+async function renderSampleData() {
+  renderMain(`
+    <h2 class="view-title">Sample Data Loader</h2>
+    <div class="card">
+      <p>Load all 17 sample projects from the <code>example-estimates/</code> directory.
+        This will create projects and import their CSV data into IndexedDB.</p>
+      <p class="text-muted">Projects: ${SAMPLE_PROJECTS.map((p) => escapeHtml(p.name)).join(', ')}</p>
+      <div class="toolbar" style="margin-top:var(--spacing-md)">
+        <button class="btn btn-primary" id="sd-load-all">Load All Sample Projects</button>
+      </div>
+      <div id="sd-progress" style="margin-top:var(--spacing-md);display:none">
+        <p id="sd-status" class="text-muted"></p>
+        <div style="background:var(--color-border);border-radius:4px;height:8px;margin-top:var(--spacing-sm)">
+          <div id="sd-bar" style="background:var(--color-primary);height:100%;border-radius:4px;width:0%;transition:width 0.3s"></div>
+        </div>
+      </div>
+      <div id="sd-results" style="margin-top:var(--spacing-md)"></div>
+    </div>
+  `);
+
+  const loadBtn = /** @type {HTMLButtonElement|null} */ (document.getElementById('sd-load-all'));
+  const progressDiv = document.getElementById('sd-progress');
+  const statusEl = document.getElementById('sd-status');
+  const barEl = document.getElementById('sd-bar');
+  const resultsDiv = document.getElementById('sd-results');
+
+  if (loadBtn && progressDiv && statusEl && barEl && resultsDiv) {
+    loadBtn.addEventListener('click', async () => {
+      loadBtn.disabled = true;
+      loadBtn.textContent = 'Loading...';
+      progressDiv.style.display = 'block';
+
+      let progress = 0;
+      const total = SAMPLE_PROJECTS.length + 1; // +1 for catalog seeding
+
+      try {
+        const result = await loadAllSampleProjects((msg) => {
+          statusEl.textContent = msg;
+          if (msg.startsWith('Loading project')) {
+            progress++;
+            barEl.style.width = `${Math.round((progress / total) * 100)}%`;
+          }
+        });
+        barEl.style.width = '100%';
+
+        let html = `<h3 style="color:var(--color-success)">Loaded ${result.projects.length} projects</h3>`;
+        html += `<p>Catalog: ${result.catalogInfo.costCodeCount} cost codes seeded</p>`;
+        html += `<table class="data-table"><thead><tr><th>Project</th><th>Item Cost Rows</th><th>CC Rows</th><th>Warnings</th></tr></thead><tbody>`;
+        for (const p of result.projects) {
+          html += `<tr><td>${escapeHtml(p.name)}</td><td>${p.itemCostRows}</td><td>${p.ccRows}</td><td>${p.warnings > 0 ? `<span style="color:var(--color-warning)">${p.warnings}</span>` : '0'}</td></tr>`;
+        }
+        html += `</tbody></table>`;
+        resultsDiv.innerHTML = html;
+        statusEl.textContent = 'Done!';
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + (err instanceof Error ? err.message : String(err));
+        statusEl.style.color = 'var(--color-danger)';
+      } finally {
+        loadBtn.disabled = false;
+        loadBtn.textContent = 'Load All Sample Projects';
+      }
+    });
+  }
+}
+
+// --- Validation View ---
+
+async function renderValidation() {
+  renderMain(`
+    <h2 class="view-title">Validation Mode</h2>
+    <div class="card">
+      <p>Validate that sample project data round-trips correctly through import/export
+        and that exports are deterministic (byte-identical on repeated computation).</p>
+      <div class="toolbar" style="margin-top:var(--spacing-md)">
+        <button class="btn btn-primary" id="val-run">Run Validation</button>
+      </div>
+      <div id="val-progress" style="margin-top:var(--spacing-md);display:none">
+        <p id="val-status" class="text-muted"></p>
+        <div style="background:var(--color-border);border-radius:4px;height:8px;margin-top:var(--spacing-sm)">
+          <div id="val-bar" style="background:var(--color-primary);height:100%;border-radius:4px;width:0%;transition:width 0.3s"></div>
+        </div>
+      </div>
+      <div id="val-results" style="margin-top:var(--spacing-md)"></div>
+    </div>
+  `);
+
+  const runBtn = /** @type {HTMLButtonElement|null} */ (document.getElementById('val-run'));
+  const progressDiv = document.getElementById('val-progress');
+  const statusEl = document.getElementById('val-status');
+  const barEl = document.getElementById('val-bar');
+  const resultsDiv = document.getElementById('val-results');
+
+  if (runBtn && progressDiv && statusEl && barEl && resultsDiv) {
+    runBtn.addEventListener('click', async () => {
+      runBtn.disabled = true;
+      runBtn.textContent = 'Validating...';
+      progressDiv.style.display = 'block';
+
+      let count = 0;
+
+      try {
+        const { results, allPassed, deterministicAll } = await validateAllProjects((msg) => {
+          statusEl.textContent = msg;
+          const match = msg.match(/Validating (\d+)\//);
+          if (match) {
+            count = parseInt(match[1], 10);
+            const total = results ? results.length : SAMPLE_PROJECTS.length;
+            barEl.style.width = `${Math.round((count / Math.max(total, 1)) * 100)}%`;
+          }
+        });
+        barEl.style.width = '100%';
+
+        let html = '';
+        if (results.length === 0) {
+          html = `<div class="empty-state"><p>No sample projects found. Load sample data first.</p></div>`;
+        } else {
+          const summaryColor = allPassed ? 'var(--color-success)' : 'var(--color-danger)';
+          html += `<h3 style="color:${summaryColor}">${allPassed ? 'All Validations Passed' : 'Some Validations Failed'}</h3>`;
+          html += `<p>Determinism check: <strong style="color:${deterministicAll ? 'var(--color-success)' : 'var(--color-danger)'}">${deterministicAll ? 'PASS' : 'FAIL'}</strong></p>`;
+
+          html += `<table class="data-table"><thead><tr>
+            <th>Project</th>
+            <th>IC Rows</th><th>CC Rows</th>
+            <th>IC Deterministic</th><th>CC Deterministic</th>
+            <th>IC Discrepancies</th><th>CC Discrepancies</th>
+            <th>Status</th>
+          </tr></thead><tbody>`;
+
+          for (const r of results) {
+            const statusClass = r.passed ? 'color:var(--color-success)' : 'color:var(--color-danger)';
+            html += `<tr>
+              <td>${escapeHtml(r.projectName)}</td>
+              <td>${r.itemCostRowCount}</td>
+              <td>${r.ccRowCount}</td>
+              <td style="${r.itemCostDeterministic ? '' : 'color:var(--color-danger)'}">${r.itemCostDeterministic ? 'PASS' : 'FAIL'}</td>
+              <td style="${r.ccDeterministic ? '' : 'color:var(--color-danger)'}">${r.ccDeterministic ? 'PASS' : 'FAIL'}</td>
+              <td>${r.itemCostDiscrepancies.length === 0 ? '<span style="color:var(--color-success)">0</span>' : `<span style="color:var(--color-danger)">${r.itemCostDiscrepancies.length}</span>`}</td>
+              <td>${r.ccDiscrepancies.length === 0 ? '<span style="color:var(--color-success)">0</span>' : `<span style="color:var(--color-danger)">${r.ccDiscrepancies.length}</span>`}</td>
+              <td style="${statusClass}"><strong>${r.passed ? 'PASS' : 'FAIL'}</strong></td>
+            </tr>`;
+            // Show discrepancy details if any
+            if (r.itemCostDiscrepancies.length > 0 || r.ccDiscrepancies.length > 0) {
+              html += `<tr><td colspan="8" style="padding-left:2em;background:var(--color-bg-alt)">`;
+              if (r.itemCostDiscrepancies.length > 0) {
+                html += `<details><summary>Item Cost discrepancies (${r.itemCostDiscrepancies.length})</summary><ul>`;
+                for (const d of r.itemCostDiscrepancies) {
+                  html += `<li><code>${escapeHtml(d)}</code></li>`;
+                }
+                html += `</ul></details>`;
+              }
+              if (r.ccDiscrepancies.length > 0) {
+                html += `<details><summary>Construct Connect discrepancies (${r.ccDiscrepancies.length})</summary><ul>`;
+                for (const d of r.ccDiscrepancies) {
+                  html += `<li><code>${escapeHtml(d)}</code></li>`;
+                }
+                html += `</ul></details>`;
+              }
+              html += `</td></tr>`;
+            }
+          }
+          html += `</tbody></table>`;
+        }
+
+        resultsDiv.innerHTML = html;
+        statusEl.textContent = 'Validation complete.';
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + (err instanceof Error ? err.message : String(err));
+        statusEl.style.color = 'var(--color-danger)';
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = 'Run Validation';
       }
     });
   }
