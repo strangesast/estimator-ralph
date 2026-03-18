@@ -290,6 +290,25 @@ html, body {
   margin-bottom: var(--space-md);
 }
 
+.form-row {
+  display: flex;
+  gap: var(--space-md);
+}
+
+.form-row .form-group {
+  flex: 1;
+}
+
+.form-section-label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  margin-top: var(--space-md);
+  margin-bottom: var(--space-sm);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-md);
+}
+
 .form-label {
   display: block;
   font-size: var(--font-size-sm);
@@ -392,7 +411,8 @@ html, body {
   gap: var(--space-xs);
 }
 
-.cost-code__code {
+.cost-code__code,
+.material-code__code {
   font-family: var(--font-mono);
   font-weight: 600;
 }
