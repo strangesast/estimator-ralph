@@ -250,7 +250,7 @@
         "Typecheck passes"
       ],
       "priority": 14,
-      "passes": false,
+      "passes": true,
       "notes": "Relatively small sheet. Only needed for large multi-building projects."
     },
     {

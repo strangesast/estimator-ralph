@@ -98,6 +98,27 @@ import {
   evaluateFormulas,
   getFormulaInfo,
 } from './material-cost-entry.js';
+import {
+  getFloorEstData,
+  getFloorEstMeta,
+  saveFloorEstData,
+  addFloorEstRow,
+  updateFloorEstRow,
+  deleteFloorEstRow,
+  importFloorEstFromCSV,
+  needsFloorBreakdown,
+  computeRow as computeFloorRow,
+  evaluateFormulas as evaluateFloorFormulas,
+  getFloorSummary,
+  getFormulaInfo as getFloorFormulaInfo,
+  isEditable as isFloorEditable,
+  isComputed as isFloorComputed,
+  createBlankRow as createBlankFloorRow,
+  FLOOR_EST_COLUMNS,
+  FLOOR_EST_KEY_COLUMNS,
+  FLOOR_EST_HEADERS,
+  CALC_TYPES,
+} from './floor-estimating.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -364,6 +385,10 @@ async function renderProjectDetail(params) {
     renderProjectMaterialCosts(projectId);
     return;
   }
+  if (subRoute === 'floor-estimating') {
+    renderProjectFloorEstimating(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -398,6 +423,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/construct-connect" class="btn btn-secondary">Construct Connect Data</a>
       <a href="#/project/${escapeHtml(projectId)}/item-cost-setup" class="btn btn-secondary">Item Cost with Setup</a>
       <a href="#/project/${escapeHtml(projectId)}/material-costs" class="btn btn-secondary">Material Cost Entry</a>
+      <a href="#/project/${escapeHtml(projectId)}/floor-estimating" class="btn btn-secondary">Floor Estimating</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -984,6 +1010,341 @@ async function renderProjectMaterialCosts(projectId) {
       colPickerModal.style.display = 'none';
       renderProjectMaterialCosts(projectId);
     });
+  }
+}
+
+/** Whether to show all columns or just key columns in floor estimating view. */
+let feShowAll = false;
+
+/**
+ * Render the floor estimating view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectFloorEstimating(projectId) {
+  renderMain(`<h2 class="view-title">Loading floor estimating...</h2>`);
+
+  const [project, rows, meta, hasFloors] = await Promise.all([
+    getProject(projectId),
+    getFloorEstData(projectId),
+    getFloorEstMeta(projectId),
+    needsFloorBreakdown(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  // Evaluate formulas on all rows
+  let displayRows = rows.map((r) => computeFloorRow(r));
+
+  const metaInfo = meta
+    ? `<span class="version-badge">${escapeHtml(formatDate(meta.timestamp))}</span>` +
+      ` <span class="record-count">${displayRows.length} rows</span>`
+    : `<span class="record-count">${displayRows.length} rows</span>`;
+
+  const tableColumns = feShowAll ? FLOOR_EST_COLUMNS : FLOOR_EST_KEY_COLUMNS;
+
+  // Floor summary
+  const summary = getFloorSummary(displayRows);
+  let summaryHtml = '';
+  if (summary.length > 0) {
+    const summaryRows = summary.map((s) =>
+      `<tr><td>${escapeHtml(s.floor)}</td><td>${s.rowCount}</td><td>${s.totalArea.toLocaleString()}</td><td>${s.totalVolume.toFixed(4)}</td><td>${s.adjustedVolume.toFixed(4)}</td></tr>`
+    ).join('');
+    summaryHtml = `
+      <div class="card" style="margin-bottom:var(--spacing-md)">
+        <h3 class="card-title">Floor Summary</h3>
+        <table class="data-table">
+          <thead><tr><th>Floor</th><th>Rows</th><th>Total Area (SF)</th><th>Total Volume (CY)</th><th>Adj. Volume (CY)</th></tr></thead>
+          <tbody>${summaryRows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  // Main table
+  let tableHtml = '';
+  if (displayRows.length === 0) {
+    const emptyMsg = hasFloors
+      ? 'No floor estimating data yet. Add rows or import a CSV.'
+      : 'This project may not need floor-level breakdown. Add rows if needed.';
+    tableHtml = `<div class="empty-state"><p>${emptyMsg}</p></div>`;
+  } else {
+    const headerRow = tableColumns.map((col) => {
+      const header = /** @type {Record<string, any>} */ (FLOOR_EST_HEADERS)[col] || col;
+      const cls = isFloorComputed(col) ? ' class="computed-col"' : (isFloorEditable(col) ? ' class="editable-col"' : '');
+      return `<th${cls}>${escapeHtml(String(header))}</th>`;
+    }).join('') + '<th>Actions</th>';
+
+    const bodyRows = displayRows.map((row) => {
+      const cells = tableColumns.map((col) => {
+        const val = /** @type {Record<string, any>} */ (row)[col];
+        let formatted = '';
+        if (typeof val === 'number') {
+          formatted = Number.isInteger(val) ? String(val) : val.toFixed(col === 'volumeCY' || col === 'totalVolume' || col === 'adjustedVolume' || col === 'cylinderVolumeCY' ? 4 : 2);
+        } else {
+          formatted = String(val ?? '');
+        }
+        const isComp = isFloorComputed(col);
+        const isEdit = isFloorEditable(col);
+        const cls = isComp ? 'cell-computed' : (isEdit ? 'cell-editable' : '');
+        const title = isComp ? ' title="Computed (click for formula)"' : '';
+        return `<td class="${cls}" data-row="${escapeHtml(row.id)}" data-col="${escapeHtml(col)}"${title}>${escapeHtml(formatted)}</td>`;
+      }).join('');
+      return `<tr>${cells}<td><button class="btn btn-sm btn-danger" data-action="fe-delete" data-id="${escapeHtml(row.id)}">Delete</button></td></tr>`;
+    }).join('');
+
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
+  const toggleLabel = feShowAll ? 'Show Key Columns' : 'Show All Columns';
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; ${escapeHtml(project.name)}</a>
+      <h2 class="view-title">Floor Estimating</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="fe-btn-add">Add Row</button>
+      <button class="btn btn-primary" id="fe-btn-import">Import CSV</button>
+      <input type="file" id="fe-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-secondary" id="fe-btn-toggle">${toggleLabel}</button>
+    </div>
+    ${summaryHtml}
+    <div class="card">
+      ${tableHtml}
+    </div>
+    <div id="fe-add-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3>Add Floor Estimating Row</h3>
+        <form id="fe-add-form">
+          <div class="form-row">
+            <label>Floor<input type="text" name="floor" placeholder="e.g. 1st Floor"></label>
+            <label>Area<input type="text" name="area" placeholder="e.g. Building A"></label>
+          </div>
+          <div class="form-row">
+            <label>Description<input type="text" name="description" placeholder="e.g. Slab on grade"></label>
+            <label>Calc Type
+              <select name="calculationType">
+                ${CALC_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Length (ft)<input type="number" name="length" step="any" value="0"></label>
+            <label>Width (ft)<input type="number" name="width" step="any" value="0"></label>
+            <label>Height (ft)<input type="number" name="height" step="any" value="0"></label>
+          </div>
+          <div class="form-row">
+            <label>Depth (in)<input type="number" name="depth" step="any" value="0"></label>
+            <label>Diameter (in)<input type="number" name="diameter" step="any" value="0"></label>
+            <label>Count<input type="number" name="count" step="1" value="1"></label>
+          </div>
+          <div class="form-row">
+            <label>Waste %<input type="number" name="wasteFactor" step="any" value="0"></label>
+            <label>Scope Code<input type="text" name="scopeCode"></label>
+          </div>
+          <div class="form-row">
+            <label style="flex:1">Notes<input type="text" name="notes"></label>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Add</button>
+            <button type="button" class="btn btn-secondary" id="fe-btn-cancel-add">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="fe-formula-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3>Formula Derivation</h3>
+        <div id="fe-formula-content"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="fe-btn-close-formula">Close</button>
+        </div>
+      </div>
+    </div>
+  `);
+
+  // Event listeners
+  const addBtn = document.getElementById('fe-btn-add');
+  const addModal = document.getElementById('fe-add-modal');
+  const addForm = /** @type {HTMLFormElement|null} */ (document.getElementById('fe-add-form'));
+  const cancelAddBtn = document.getElementById('fe-btn-cancel-add');
+  const toggleBtn = document.getElementById('fe-btn-toggle');
+  const importBtn = document.getElementById('fe-btn-import');
+  const csvInput = /** @type {HTMLInputElement|null} */ (document.getElementById('fe-csv-file-input'));
+  const formulaModal = document.getElementById('fe-formula-modal');
+  const formulaContent = document.getElementById('fe-formula-content');
+  const closeFormulaBtn = document.getElementById('fe-btn-close-formula');
+
+  if (addBtn && addModal) {
+    addBtn.addEventListener('click', () => { addModal.style.display = 'flex'; });
+  }
+
+  if (cancelAddBtn && addModal) {
+    cancelAddBtn.addEventListener('click', () => { addModal.style.display = 'none'; });
+    const backdrop = addModal.querySelector('.modal-backdrop');
+    if (backdrop) backdrop.addEventListener('click', () => { addModal.style.display = 'none'; });
+  }
+
+  if (addForm && addModal) {
+    addForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(addForm);
+      await addFloorEstRow(projectId, {
+        floor: /** @type {string} */ (fd.get('floor')) || '',
+        area: /** @type {string} */ (fd.get('area')) || '',
+        description: /** @type {string} */ (fd.get('description')) || '',
+        calculationType: /** @type {string} */ (fd.get('calculationType')) || 'rectangular',
+        length: parseFloat(/** @type {string} */ (fd.get('length'))) || 0,
+        width: parseFloat(/** @type {string} */ (fd.get('width'))) || 0,
+        height: parseFloat(/** @type {string} */ (fd.get('height'))) || 0,
+        depth: parseFloat(/** @type {string} */ (fd.get('depth'))) || 0,
+        diameter: parseFloat(/** @type {string} */ (fd.get('diameter'))) || 0,
+        count: parseInt(/** @type {string} */ (fd.get('count')), 10) || 1,
+        wasteFactor: parseFloat(/** @type {string} */ (fd.get('wasteFactor'))) || 0,
+        scopeCode: /** @type {string} */ (fd.get('scopeCode')) || '',
+        notes: /** @type {string} */ (fd.get('notes')) || '',
+      }, 'user');
+      addModal.style.display = 'none';
+      renderProjectFloorEstimating(projectId);
+    });
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      feShowAll = !feShowAll;
+      renderProjectFloorEstimating(projectId);
+    });
+  }
+
+  if (importBtn && csvInput) {
+    importBtn.addEventListener('click', () => csvInput.click());
+    csvInput.addEventListener('change', async () => {
+      const file = csvInput.files && csvInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const result = await importFloorEstFromCSV(projectId, text, 'user');
+      alert(`Imported ${result.imported} floor estimating rows.`);
+      renderProjectFloorEstimating(projectId);
+    });
+  }
+
+  // Inline cell editing for editable cells
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) {
+    mainContent.addEventListener('click', async (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+
+      // Delete button
+      if (target.dataset.action === 'fe-delete') {
+        const rowId = target.dataset.id;
+        if (rowId && confirm('Delete this row?')) {
+          await deleteFloorEstRow(projectId, rowId, 'user');
+          renderProjectFloorEstimating(projectId);
+        }
+        return;
+      }
+
+      // Computed cell click — show formula
+      if (target.tagName === 'TD' && target.classList.contains('cell-computed')) {
+        const rowId = target.dataset.row;
+        const col = target.dataset.col;
+        if (rowId && col && formulaModal && formulaContent) {
+          const row = displayRows.find((r) => r.id === rowId);
+          if (row) {
+            const info = getFloorFormulaInfo(row, col);
+            if (info) {
+              const inputsHtml = info.inputs.map((inp) =>
+                `<tr><td>${escapeHtml(inp.name)}</td><td>${escapeHtml(String(inp.value))}</td></tr>`
+              ).join('');
+              formulaContent.innerHTML = `
+                <p><strong>Formula:</strong> ${escapeHtml(info.formula)}</p>
+                <table class="detail-table">
+                  <tr><th>Input</th><th>Value</th></tr>
+                  ${inputsHtml}
+                </table>
+                <p><strong>Result:</strong> ${escapeHtml(String(info.result))}</p>
+              `;
+              formulaModal.style.display = 'flex';
+            }
+          }
+        }
+        return;
+      }
+
+      // Editable cell click — inline edit
+      if (target.tagName === 'TD' && target.classList.contains('cell-editable')) {
+        const rowId = target.dataset.row;
+        const col = target.dataset.col;
+        if (!rowId || !col) return;
+        if (target.querySelector('input, select')) return; // already editing
+
+        const currentVal = target.textContent || '';
+
+        if (col === 'calculationType') {
+          const select = document.createElement('select');
+          CALC_TYPES.forEach((t) => {
+            const opt = document.createElement('option');
+            opt.value = t;
+            opt.textContent = t;
+            if (t === currentVal) opt.selected = true;
+            select.appendChild(opt);
+          });
+          select.style.width = '100%';
+          target.textContent = '';
+          target.appendChild(select);
+          select.focus();
+
+          const save = async () => {
+            await updateFloorEstRow(projectId, rowId, { calculationType: select.value }, 'user');
+            renderProjectFloorEstimating(projectId);
+          };
+          select.addEventListener('change', save);
+          select.addEventListener('blur', save);
+        } else {
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.value = currentVal;
+          input.style.width = '100%';
+          input.style.boxSizing = 'border-box';
+          target.textContent = '';
+          target.appendChild(input);
+          input.focus();
+          input.select();
+
+          const save = async () => {
+            const newVal = input.value;
+            /** @type {Record<string, any>} */
+            const update = {};
+            const numCols = new Set(['length', 'width', 'height', 'depth', 'diameter', 'count', 'wasteFactor']);
+            if (numCols.has(col)) {
+              update[col] = parseFloat(newVal) || 0;
+            } else {
+              update[col] = newVal;
+            }
+            await updateFloorEstRow(projectId, rowId, update, 'user');
+            renderProjectFloorEstimating(projectId);
+          };
+
+          input.addEventListener('blur', save);
+          input.addEventListener('keydown', (ke) => {
+            if (ke.key === 'Enter') { ke.preventDefault(); save(); }
+            if (ke.key === 'Escape') { renderProjectFloorEstimating(projectId); }
+          });
+        }
+      }
+    });
+  }
+
+  // Formula modal close
+  if (closeFormulaBtn && formulaModal) {
+    closeFormulaBtn.addEventListener('click', () => { formulaModal.style.display = 'none'; });
+    const backdrop = formulaModal.querySelector('.modal-backdrop');
+    if (backdrop) backdrop.addEventListener('click', () => { formulaModal.style.display = 'none'; });
   }
 }
 

@@ -35,6 +35,9 @@
 - Node ID convention for MCE: `mce.{rowIdx}.{field}` — ~28 nodes per row (18 input + 6 catalog + 10 computed)
 - Formula context (`MCEFormulaContext`) is module-level singleton in material-cost-entry.js — built on grid load, reused for incremental edits
 - `evaluateFormulas()` and `evaluateIncrementalCell()` are the public API for formula evaluation — call before grid mount and on cell edit
+- Floor estimating stored in `estimates` store keyed by `floorest_{projectId}` — uses `computeRow()` for per-row geometric calculations
+- `needsFloorBreakdown(projectId)` checks construct connect bid areas and scopes for floor-level data to determine if floor estimating is relevant
+- Node ID convention for floor estimating: `fe.{rowIdx}.{field}` — ~15 nodes per row (8 input + 7 computed)
 
 ---
 
@@ -186,4 +189,17 @@
   - Each row's computed fields depend only on that row's inputs + catalog data — no inter-row dependencies in Material Cost Entry (inter-row deps come in US-016 Consolidated L&M)
   - `getFormulaInfo(rowIdx, field)` returns formula metadata for any cell — foundation for drill-down UI in US-027
   - `getAffectedByCell(rowIdx, field)` returns affected node IDs — useful for highlighting dependent cells
+---
+
+## 2026-03-18 - US-014
+- What was implemented: Floor Estimating module (`src/floor-estimating.js`) with 22-column data model (252 rows × 22 cols), geometric calculations (cylinder volume, slab volume, perimeter-based volume, rectangular volume), dependency graph integration via engine.js, incremental recalculation, cross-sheet references to scopes, floor summary by floor, CRUD operations, CSV import, inline cell editing, formula derivation modal, `needsFloorBreakdown()` heuristic. UI at `#/project/{id}/floor-estimating` with add/edit/delete rows, floor summary table, formula drill-down on computed cells, column toggle, CSV import.
+- Files changed: src/floor-estimating.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Geometric formulas: cylinder volume = `(PI()*((D/12/2)^2)*H)/27` where D=diameter in inches, H=height in feet, result in cubic yards
+  - Slab volume = `(areaSF * depth/12) / 27` where depth is in inches
+  - `computeRow()` is the per-row pure function for geometric calcs — reused in CRUD, import, and display
+  - `getFloorSummary()` aggregates by floor name — useful for downstream calculations (US-015 Floor Quantity Calc)
+  - `needsFloorBreakdown()` checks for multi-area construct connect data or scopes with floor/building data
+  - The `fe-` prefix is used for floor estimating element IDs and data-action attributes
+  - Floor estimating is a relatively small sheet (252 rows) — no virtualization needed unlike Material Cost Entry
 ---
