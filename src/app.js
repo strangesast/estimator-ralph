@@ -40,12 +40,20 @@ import {
   WAGE_HEADERS,
   BURDEN_COLUMNS,
 } from './wage-calculator.js';
+import {
+  getProjects,
+  getProject,
+  createProject,
+  updateProject,
+  deleteProject,
+} from './projects.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
  */
 const routes = {
   '/projects': renderProjects,
+  '/project': renderProjectDetail,
   '/cost-codes': renderCostCodesView,
   '/material-codes': renderMaterialCodes,
   '/wage-calculator': renderWageCalculator,
@@ -96,13 +104,239 @@ function handleRoute() {
 
 // --- View renderers ---
 
-function renderProjects() {
+async function renderProjects() {
+  renderMain(`<h2 class="view-title">Projects</h2><div class="card"><p>Loading...</p></div>`);
+
+  const projects = await getProjects();
+
+  let tableHtml = '';
+  if (projects.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No projects yet. Create your first estimate project.</p></div>`;
+  } else {
+    const headerRow = '<th>Name</th><th>Company</th><th>Bid Date</th><th>Estimator</th><th>Status</th><th>Created</th><th>Actions</th>';
+    const bodyRows = projects
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .map(
+        (p) =>
+          `<tr class="project-row" data-id="${escapeHtml(p.id)}" style="cursor:pointer">` +
+          `<td><strong>${escapeHtml(p.name || '')}</strong></td>` +
+          `<td>${escapeHtml(p.company || '')}</td>` +
+          `<td>${escapeHtml(p.bidDate || '')}</td>` +
+          `<td>${escapeHtml(p.estimator || '')}</td>` +
+          `<td><span class="status-badge status-${escapeHtml(p.status || 'draft')}">${escapeHtml(p.status || 'draft')}</span></td>` +
+          `<td>${escapeHtml(formatDate(p.createdAt || ''))}</td>` +
+          `<td class="action-cell">` +
+          `<button class="btn btn-secondary btn-sm" data-action="proj-edit" data-id="${escapeHtml(p.id)}">Edit</button>` +
+          `<button class="btn btn-danger btn-sm" data-action="proj-delete" data-id="${escapeHtml(p.id)}">Delete</button>` +
+          `</td></tr>`
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
   renderMain(`
-    <h2 class="view-title">Projects</h2>
+    <div class="view-header">
+      <h2 class="view-title">Projects</h2>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-new-project">New Project</button>
+      <span class="record-count">${projects.length} projects</span>
+    </div>
     <div class="card">
-      <div class="empty-state">
-        <p>No projects yet. Create your first estimate project.</p>
-        <button class="btn btn-primary" style="margin-top: var(--spacing-md)">New Project</button>
+      ${tableHtml}
+    </div>
+    <div id="project-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3 id="proj-modal-title">New Project</h3>
+        <form id="project-form">
+          <input type="hidden" id="proj-id" value="">
+          <div class="form-group">
+            <label class="form-label" for="proj-name">Project Name</label>
+            <input class="form-input" type="text" id="proj-name" name="name" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="proj-company">Company</label>
+            <input class="form-input" type="text" id="proj-company" name="company">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="proj-bidDate">Bid Date</label>
+            <input class="form-input" type="date" id="proj-bidDate" name="bidDate">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="proj-estimator">Estimator</label>
+            <input class="form-input" type="text" id="proj-estimator" name="estimator">
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-proj-modal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `);
+
+  setupProjectListListeners(projects);
+}
+
+/**
+ * Set up event listeners for the project list view.
+ * @param {Record<string, any>[]} projects
+ */
+function setupProjectListListeners(projects) {
+  const newBtn = document.getElementById('btn-new-project');
+  const modal = document.getElementById('project-modal');
+  const form = /** @type {HTMLFormElement|null} */ (document.getElementById('project-form'));
+  const cancelBtn = document.getElementById('btn-cancel-proj-modal');
+  const modalTitle = document.getElementById('proj-modal-title');
+  const idField = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-id'));
+
+  if (newBtn && modal && modalTitle && idField) {
+    newBtn.addEventListener('click', () => {
+      modalTitle.textContent = 'New Project';
+      idField.value = '';
+      if (form) form.reset();
+      modal.style.display = 'flex';
+    });
+  }
+
+  if (cancelBtn && modal) {
+    cancelBtn.addEventListener('click', () => {
+      modal.style.display = 'none';
+    });
+    const backdrop = modal.querySelector('.modal-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        modal.style.display = 'none';
+      });
+    }
+  }
+
+  if (form && modal && idField) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(form);
+      const data = {
+        name: /** @type {string} */ (formData.get('name')) || '',
+        company: /** @type {string} */ (formData.get('company')) || '',
+        bidDate: /** @type {string} */ (formData.get('bidDate')) || '',
+        estimator: /** @type {string} */ (formData.get('estimator')) || '',
+      };
+
+      if (idField.value) {
+        await updateProject(idField.value, data, 'user');
+      } else {
+        await createProject(data, 'user');
+      }
+      modal.style.display = 'none';
+      renderProjects();
+    });
+  }
+
+  // Click row to navigate to project detail
+  document.querySelectorAll('.project-row').forEach((row) => {
+    row.addEventListener('click', (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+      // Don't navigate if clicking action buttons
+      if (target.closest('.action-cell')) return;
+      const id = row.getAttribute('data-id');
+      if (id) window.location.hash = `#/project/${id}`;
+    });
+  });
+
+  // Edit buttons
+  document.querySelectorAll('[data-action="proj-edit"]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.getAttribute('data-id');
+      const proj = projects.find((p) => p.id === id);
+      if (!proj || !modal || !modalTitle || !idField) return;
+      modalTitle.textContent = 'Edit Project';
+      idField.value = id || '';
+      const nameInput = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-name'));
+      const companyInput = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-company'));
+      const bidDateInput = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-bidDate'));
+      const estimatorInput = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-estimator'));
+      if (nameInput) nameInput.value = proj.name || '';
+      if (companyInput) companyInput.value = proj.company || '';
+      if (bidDateInput) bidDateInput.value = proj.bidDate || '';
+      if (estimatorInput) estimatorInput.value = proj.estimator || '';
+      modal.style.display = 'flex';
+    });
+  });
+
+  // Delete buttons
+  document.querySelectorAll('[data-action="proj-delete"]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      const proj = projects.find((p) => p.id === id);
+      if (proj && confirm(`Delete project "${proj.name}"?`)) {
+        await deleteProject(id, 'user');
+        renderProjects();
+      }
+    });
+  });
+}
+
+/**
+ * Render the project detail/summary view.
+ * @param {string[]} [params]
+ */
+async function renderProjectDetail(params) {
+  const projectId = params && params[0];
+  if (!projectId) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  renderMain(`<h2 class="view-title">Loading project...</h2>`);
+
+  const project = await getProject(projectId);
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const catalogInfo = [
+    { label: 'Cost Codes', versionId: project.costCodeVersionId },
+    { label: 'Material Codes', versionId: project.materialCodeVersionId },
+    { label: 'Wage Table', versionId: project.wageVersionId },
+  ];
+  const catalogRows = catalogInfo
+    .map(
+      (c) =>
+        `<tr><td>${escapeHtml(c.label)}</td><td>${c.versionId ? `<span class="version-badge">${escapeHtml(c.versionId.slice(0, 8))}...</span>` : '<span class="text-muted">Not set</span>'}</td></tr>`
+    )
+    .join('');
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/projects" class="btn btn-secondary">&larr; Projects</a>
+      <h2 class="view-title">${escapeHtml(project.name)}</h2>
+      <span class="status-badge status-${escapeHtml(project.status || 'draft')}">${escapeHtml(project.status || 'draft')}</span>
+      <span class="version-badge">v${project.version || 1}</span>
+    </div>
+    <div class="project-summary-grid">
+      <div class="card">
+        <h3 class="card-title">Project Details</h3>
+        <table class="detail-table">
+          <tr><td class="detail-label">Company</td><td>${escapeHtml(project.company || '-')}</td></tr>
+          <tr><td class="detail-label">Bid Date</td><td>${escapeHtml(project.bidDate || '-')}</td></tr>
+          <tr><td class="detail-label">Estimator</td><td>${escapeHtml(project.estimator || '-')}</td></tr>
+          <tr><td class="detail-label">Created By</td><td>${escapeHtml(project.createdBy || '-')}</td></tr>
+          <tr><td class="detail-label">Created</td><td>${escapeHtml(formatDate(project.createdAt || ''))}</td></tr>
+          <tr><td class="detail-label">Last Updated</td><td>${escapeHtml(formatDate(project.updatedAt || ''))}</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h3 class="card-title">Catalog Versions</h3>
+        <table class="detail-table">
+          <tr><th>Catalog</th><th>Version</th></tr>
+          ${catalogRows}
+        </table>
+        <p class="text-muted" style="margin-top:var(--spacing-sm);font-size:var(--font-size-sm)">Catalog versions pinned at project creation.</p>
       </div>
     </div>
   `);
