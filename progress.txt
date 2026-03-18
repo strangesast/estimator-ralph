@@ -31,6 +31,10 @@
 - Inline cell editing pattern: click editable cell → replace with input → blur/Enter saves, Escape cancels → re-render grid
 - Material cost entry stored in `estimates` store keyed by `materialcost_{projectId}`
 - Cell types: 'user' (editable, green), 'computed' (read-only, blue), 'catalog' (lookup, gray) — defined by EDITABLE_COLUMNS and CATALOG_COLUMNS sets
+- Formula evaluation layer: `src/mce-formulas.js` builds dependency graph per row using engine.js, supports incremental recalc via `evaluateIncremental()`
+- Node ID convention for MCE: `mce.{rowIdx}.{field}` — ~28 nodes per row (18 input + 6 catalog + 10 computed)
+- Formula context (`MCEFormulaContext`) is module-level singleton in material-cost-entry.js — built on grid load, reused for incremental edits
+- `evaluateFormulas()` and `evaluateIncrementalCell()` are the public API for formula evaluation — call before grid mount and on cell edit
 
 ---
 
@@ -169,4 +173,17 @@
   - `initFromItemCostSetup()` bridges Item Cost with Setup → Material Cost Entry with catalog enrichment
   - The `mce-` prefix is used for material cost entry element IDs and data-action attributes
   - Use `/** @type {Record<string, any>} */ (MCE_HEADERS)[col]` pattern for dynamic indexing on typed header objects
+---
+
+## 2026-03-18 - US-013
+- What was implemented: Material Cost Entry formula evaluation layer (`src/mce-formulas.js`) that integrates the engine.js dependency graph with the material cost entry grid. Implements ~28 formula nodes per row (18 inputs + 6 catalog lookups + 10 computed fields) for a total of ~36,000+ formulas at 2004 rows. Cross-sheet references to Cost Codes, Material Codes, and Wage Calculator catalogs resolve via cached INDEX/MATCH lookups. Incremental recalculation: editing one cell only re-evaluates the affected subgraph within that row (~1ms). Full grid evaluation uses topological sort. Formula metadata stored per node for future drill-down UI (US-027). Catalog lookups cached per version ID. Integrated into material-cost-entry.js via `evaluateFormulas()` (full) and `evaluateIncrementalCell()` (partial). Grid UI in app.js calls `evaluateFormulas()` on load.
+- Files changed: src/mce-formulas.js (new), src/material-cost-entry.js, src/app.js, prd.json
+- **Learnings for future iterations:**
+  - Formula evaluation layer pattern: separate module (`mce-formulas.js`) builds engine dependency graph, material-cost-entry.js exposes `evaluateFormulas()` and `evaluateIncrementalCell()` as public API
+  - Node ID convention: `mce.{rowIdx}.{field}` — deterministic, allows targeted incremental recalc
+  - Module-level `_formulaCtx` singleton holds the graph + cache between compute calls — rebuilt on full load, reused for incremental edits
+  - Catalog lookups use `catalogCacheKey(type, versionId, lookupKey)` from engine.js — shared cache across rows avoids redundant lookups
+  - Each row's computed fields depend only on that row's inputs + catalog data — no inter-row dependencies in Material Cost Entry (inter-row deps come in US-016 Consolidated L&M)
+  - `getFormulaInfo(rowIdx, field)` returns formula metadata for any cell — foundation for drill-down UI in US-027
+  - `getAffectedByCell(rowIdx, field)` returns affected node IDs — useful for highlighting dependent cells
 ---

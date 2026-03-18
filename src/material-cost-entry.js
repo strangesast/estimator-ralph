@@ -16,6 +16,16 @@ import {
   getRecord,
   logAuditEvent,
 } from './db.js';
+import {
+  buildMCEFormulaGraph,
+  evaluateAll,
+  evaluateIncremental,
+  applyComputedValues,
+  getCellFormula,
+  getAffectedCells,
+  addRowToGraph,
+  rebuildGraph,
+} from './mce-formulas.js';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -491,6 +501,9 @@ export async function initFromItemCostSetup(projectId, itemCostSetupRows, costCo
     rows.push(row);
   }
 
+  // Build and evaluate formula graph for all rows
+  evaluateFormulas(rows, costCodes, materialCodes, wageEntries);
+
   await saveMaterialCostEntries(projectId, rows, author, `Initialized from Item Cost with Setup: ${rows.length} rows`);
   return rows;
 }
@@ -522,9 +535,12 @@ export async function updateCell(projectId, rowIdx, column, value, costCodes, ma
   const rowData = { ...rows[rowIdx] };
   rowData[column] = value;
 
-  // Recompute the row
+  // Recompute the row using inline computation
   const updated = computeRow(rowData, costCodeMap, materialCodeMap, wageMap);
   rows[rowIdx] = updated;
+
+  // Also run incremental engine evaluation for dependency tracking
+  evaluateIncrementalCell(rows, rowIdx, column, value);
 
   await saveMaterialCostEntries(projectId, rows, 'user', `Edited row ${rowIdx + 1}, column ${column}`);
   return updated;
@@ -585,6 +601,86 @@ export async function deleteRow(projectId, rowIdx) {
   }
   await saveMaterialCostEntries(projectId, rows, 'user', `Deleted row ${rowIdx + 1}`);
   return true;
+}
+
+// ─── Formula Engine Integration ─────────────────────────────────────────────
+
+/**
+ * @typedef {import('./mce-formulas.js').MCEFormulaContext} MCEFormulaContext
+ */
+
+/** Module-level formula context — shared across grid renders for incremental recalc. */
+/** @type {MCEFormulaContext|null} */
+let _formulaCtx = null;
+
+/**
+ * Build and evaluate the formula graph for all rows.
+ * Returns rows with all computed values applied.
+ *
+ * @param {MaterialCostRow[]} rows
+ * @param {Record<string, any>[]} costCodes
+ * @param {Record<string, any>[]} materialCodes
+ * @param {Record<string, any>[]} wageEntries
+ * @param {string} [costCodeVersionId]
+ * @param {string} [materialCodeVersionId]
+ * @param {string} [wageVersionId]
+ * @returns {MaterialCostRow[]}
+ */
+export function evaluateFormulas(rows, costCodes, materialCodes, wageEntries, costCodeVersionId = 'latest', materialCodeVersionId = 'latest', wageVersionId = 'latest') {
+  _formulaCtx = buildMCEFormulaGraph(rows, costCodes, materialCodes, wageEntries,
+    costCodeVersionId, materialCodeVersionId, wageVersionId);
+  const result = evaluateAll(_formulaCtx, rows);
+  applyComputedValues(rows, result.values);
+  return rows;
+}
+
+/**
+ * Incrementally re-evaluate after a single cell edit.
+ * Updates only the affected subgraph for the changed row.
+ *
+ * @param {MaterialCostRow[]} rows
+ * @param {number} rowIdx
+ * @param {string} column
+ * @param {any} newValue
+ * @returns {MaterialCostRow[]}
+ */
+export function evaluateIncrementalCell(rows, rowIdx, column, newValue) {
+  if (!_formulaCtx) return rows;
+  const result = evaluateIncremental(_formulaCtx, rowIdx, column, newValue, rows);
+  applyComputedValues(rows, result.values);
+  return rows;
+}
+
+/**
+ * Get formula metadata for a cell (for drill-down UI).
+ *
+ * @param {number} rowIdx
+ * @param {string} field
+ * @returns {{ formula: string, inputs: Record<string, any>, nodeId: string, type: string } | null}
+ */
+export function getFormulaInfo(rowIdx, field) {
+  if (!_formulaCtx) return null;
+  return getCellFormula(_formulaCtx, rowIdx, field);
+}
+
+/**
+ * Get all cells affected by changing a specific cell (for highlighting).
+ *
+ * @param {number} rowIdx
+ * @param {string} field
+ * @returns {string[]}
+ */
+export function getAffectedByCell(rowIdx, field) {
+  if (!_formulaCtx) return [];
+  return getAffectedCells(_formulaCtx, rowIdx, field);
+}
+
+/**
+ * Get the current formula context.
+ * @returns {MCEFormulaContext|null}
+ */
+export function getFormulaContext() {
+  return _formulaCtx;
 }
 
 // ─── Virtualized Grid Renderer ──────────────────────────────────────────────

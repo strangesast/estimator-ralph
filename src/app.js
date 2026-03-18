@@ -95,6 +95,8 @@ import {
   MCE_HEADERS,
   getCellType,
   isEditable,
+  evaluateFormulas,
+  getFormulaInfo,
 } from './material-cost-entry.js';
 
 /** Route definitions: hash path → render function
@@ -894,6 +896,11 @@ async function renderProjectMaterialCosts(projectId) {
       </div>
     </div>
   `);
+
+  // Build and evaluate formula graph for the grid
+  if (rows.length > 0) {
+    evaluateFormulas(rows, costCodes, materialCodes, wageEntries);
+  }
 
   // Mount the virtualized grid
   const gridMount = document.getElementById('mce-grid-mount');

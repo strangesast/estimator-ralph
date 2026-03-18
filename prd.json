@@ -233,7 +233,7 @@
         "Typecheck passes"
       ],
       "priority": 13,
-      "passes": false,
+      "passes": true,
       "notes": "8,135 cross-sheet references. This is the most formula-dense sheet."
     },
     {
