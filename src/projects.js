@@ -520,6 +520,11 @@ export async function renderProjectOverview(container, projectId) {
             className: 'btn btn--sm btn--secondary',
             style: { marginLeft: 'var(--space-sm)' },
           }, 'Manage Versions'),
+          el('a', {
+            href: `#/project/${projectId}/change-orders`,
+            className: 'btn btn--sm btn--secondary',
+            style: { marginLeft: 'var(--space-xs)' },
+          }, 'Change Orders'),
         ),
       ),
     ),

@@ -511,6 +511,8 @@ export function getActiveStageCode(subpage, scopeParam) {
       return 'overview';
     case 'proposal':
       return 'review';
+    case 'change-orders':
+      return 'overview';
     case 'review':
       return 'review';
     default:

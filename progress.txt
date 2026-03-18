@@ -77,6 +77,9 @@
 - `hasAvailableUpgrades(projectId)` for lightweight upgrade check on banners
 - Proposal route: `#/project/{id}/proposal` — `renderProposal()` from `proposal.js`; maps to `review` stage
 - Print-friendly CSS: `@media print` hides `.sidebar`, `.wf-sidebar`, interactive controls; `@page { margin: 1in }`
+- Change orders route: `#/project/{id}/change-orders` — `renderChangeOrders()` from `change-orders.js`; maps to `overview` stage
+- `changeOrders` store (DB_VERSION 8) stores CO records with embedded `modifications[]` array
+- CO modifications are embedded in the change order record, not stored separately — simpler than separate store
 
 ---
 
@@ -370,4 +373,17 @@
   - Module-scoped `config` object with Set for `visibleScopes` tracks which sections/scopes to include
   - Proposal maps to `review` workflow stage code since it's part of the review phase
   - Cast `getRecord()` return to `Record<string, any>` to satisfy TS narrowing after null guard
+---
+
+## 2026-03-18 - US-024
+- What was implemented: Change order management module — create change orders against a base estimate version, track modifications (add/remove scopes, modify inputs, add/remove line items), delta view showing added/removed/net costs with revised total, explained cost deltas, status workflow (draft → submitted → approved/rejected), version history via related COs against same base version. UI at `#/project/{id}/change-orders` with list view (summary cards, table), create CO modal, detail/delta view modal, add modification modal with type-specific form fields, inline explanation panels.
+- Files changed: src/change-orders.js (new), src/app.js (import + route regex + switch case), src/db.js (DB_VERSION 8, changeOrders store), src/workflow.js (change-orders stage code mapping), src/projects.js (Change Orders link on overview), src/styles.css (co-* CSS classes)
+- **Learnings for future iterations:**
+  - CO modifications are embedded as an array in the change order record — no separate store needed
+  - Delta computation: iterate modifications, sum positive amounts as "added", negative as "removed", difference as "net"
+  - Base version total computed from snapshot lineItems + overhead/profit rates
+  - Status workflow: draft → submitted → approved/rejected; only drafts are editable
+  - CO number auto-incremented: CO-001, CO-002, etc.
+  - Route: `#/project/{id}/change-orders` maps to `overview` stage code in workflow sidebar
+  - DB version bumped to 8 for new changeOrders store
 ---
