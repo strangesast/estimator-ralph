@@ -24,6 +24,9 @@
 - Use `buildGraph(defs)` for declarative graph construction from NodeDef arrays
 - `excelRound(value, decimals)` matches Excel "round half away from zero" behavior
 - Catalog cache keyed by `catalogType|versionId|lookupKey` — pass between compute calls to avoid redundant lookups
+- Transformation modules (e.g., item-cost-setup) auto-trigger when source data changes — wire up in import handlers
+- Transformation output stored in `estimates` store keyed by `{type}_{projectId}` (e.g., `itemcostsetup_abc123`)
+- Build lookup maps (Map keyed by code/trade) for efficient INDEX/MATCH against catalogs
 
 ---
 
@@ -136,4 +139,17 @@
   - The `meta` field on each node stores formula metadata for the drill-down UI (US-027)
   - Catalog cache should be shared across compute calls for the same estimate version to avoid redundant lookups
   - `topologicalSort()` accepts an optional subset parameter for incremental recalc — only sorts within the affected nodes
+---
+
+## 2026-03-18 - US-011
+- What was implemented: Item Cost with Setup automated transformation module (`src/item-cost-setup.js`) that maps raw 16-column Item Cost CSV data into 30-column working format. Includes INDEX/MATCH lookups against cost codes catalog for division/description, wage table lookups for burdened labor rates, derived fields (accounting code prefix/suffix, labor/material classification, cost calculations). Auto-triggers when Item Cost CSV is imported. UI view at `#/project/{id}/item-cost-setup` with table (key/full column toggle), re-transform button, and field source mapping modal. Supports incremental re-transformation (only changed rows).
+- Files changed: src/item-cost-setup.js (new), src/app.js
+- **Learnings for future iterations:**
+  - Transformation modules follow the same storage pattern: `estimates` store keyed by `{type}_{projectId}`
+  - Build `Map` lookup tables from catalog arrays for efficient INDEX/MATCH (O(1) vs O(n) per lookup)
+  - Wire auto-transformation into CSV import handlers — both in the project detail view and the sub-view
+  - Field source mapping (`getFieldSources()`) provides transparency for every column's derivation
+  - `round2()` helper for 2-decimal rounding used in cost calculations
+  - The `ics-` prefix is used for item cost setup data-action attributes
+  - Transformation output is accessible to downstream sheets via `getItemCostSetupData(projectId)`
 ---

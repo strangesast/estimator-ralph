@@ -73,6 +73,15 @@ import {
   CC_KEY_COLUMNS,
   CC_HEADERS,
 } from './construct-connect.js';
+import {
+  getItemCostSetupData,
+  getItemCostSetupMeta,
+  transformItemCosts,
+  getFieldSources,
+  ITEM_COST_SETUP_COLUMNS,
+  ITEM_COST_SETUP_KEY_COLUMNS,
+  ITEM_COST_SETUP_HEADERS,
+} from './item-cost-setup.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -331,6 +340,10 @@ async function renderProjectDetail(params) {
     renderProjectConstructConnect(projectId);
     return;
   }
+  if (subRoute === 'item-cost-setup') {
+    renderProjectItemCostSetup(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -363,6 +376,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/scopes" class="btn btn-secondary">Scopes &amp; Alternates</a>
       <a href="#/project/${escapeHtml(projectId)}/item-costs" class="btn btn-secondary">Item Cost Data</a>
       <a href="#/project/${escapeHtml(projectId)}/construct-connect" class="btn btn-secondary">Construct Connect Data</a>
+      <a href="#/project/${escapeHtml(projectId)}/item-cost-setup" class="btn btn-secondary">Item Cost with Setup</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -403,12 +417,19 @@ async function renderProjectDetail(params) {
       if (!file) return;
       const text = await file.text();
       const result = await importItemCostsFromCSV(projectId, text, file.name, 'user');
+      // Auto-run Item Cost with Setup transformation
+      const [costCodes, wageEntries] = await Promise.all([
+        getCostCodes(),
+        getWageEntries(),
+      ]);
+      const icMeta = await getItemCostMeta(projectId);
+      await transformItemCosts(projectId, result.rows, costCodes, wageEntries, icMeta ? icMeta.version : '', 'user');
       if (result.warnings.length > 0) {
-        alert(`Imported ${result.imported} rows with ${result.warnings.length} warning(s).\n\n` +
+        alert(`Imported ${result.imported} rows with ${result.warnings.length} warning(s). Transformation applied.\n\n` +
           result.warnings.slice(0, 10).map((w) => `Row ${w.row}: ${w.message}`).join('\n') +
           (result.warnings.length > 10 ? `\n...and ${result.warnings.length - 10} more` : ''));
       } else {
-        alert(`Successfully imported ${result.imported} rows.`);
+        alert(`Successfully imported ${result.imported} rows. Transformation applied.`);
       }
       renderProjectDetail(params);
     });
@@ -513,12 +534,19 @@ async function renderProjectItemCosts(projectId) {
       if (!file) return;
       const text = await file.text();
       const result = await importItemCostsFromCSV(projectId, text, file.name, 'user');
+      // Auto-run Item Cost with Setup transformation
+      const [costCodesIC, wageEntriesIC] = await Promise.all([
+        getCostCodes(),
+        getWageEntries(),
+      ]);
+      const icMetaSub = await getItemCostMeta(projectId);
+      await transformItemCosts(projectId, result.rows, costCodesIC, wageEntriesIC, icMetaSub ? icMetaSub.version : '', 'user');
       if (result.warnings.length > 0) {
-        alert(`Imported ${result.imported} rows with ${result.warnings.length} warning(s).\n\n` +
+        alert(`Imported ${result.imported} rows with ${result.warnings.length} warning(s). Transformation applied.\n\n` +
           result.warnings.slice(0, 10).map((w) => `Row ${w.row}: ${w.message}`).join('\n') +
           (result.warnings.length > 10 ? `\n...and ${result.warnings.length - 10} more` : ''));
       } else {
-        alert(`Successfully imported ${result.imported} rows.`);
+        alert(`Successfully imported ${result.imported} rows. Transformation applied.`);
       }
       renderProjectItemCosts(projectId);
     });
@@ -628,6 +656,155 @@ async function renderProjectConstructConnect(projectId) {
       ccShowAll = !ccShowAll;
       renderProjectConstructConnect(projectId);
     });
+  }
+}
+
+/** Whether to show all 30 columns or just key columns in the item cost setup view. */
+let icsShowAll = false;
+
+/**
+ * Render the Item Cost with Setup view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectItemCostSetup(projectId) {
+  renderMain(`<h2 class="view-title">Loading item cost setup...</h2>`);
+
+  const [project, rows, meta, itemCostRows, costCodes, wageEntries] = await Promise.all([
+    getProject(projectId),
+    getItemCostSetupData(projectId),
+    getItemCostSetupMeta(projectId),
+    getItemCosts(projectId),
+    getCostCodes(),
+    getWageEntries(),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  // If no setup data but item cost data exists, run transformation automatically
+  let displayRows = rows;
+  let displayMeta = meta;
+  if (displayRows.length === 0 && itemCostRows.length > 0) {
+    const icMeta = await getItemCostMeta(projectId);
+    const result = await transformItemCosts(projectId, itemCostRows, costCodes, wageEntries, icMeta ? icMeta.version : '', 'system');
+    displayRows = result.rows;
+    displayMeta = await getItemCostSetupMeta(projectId);
+  }
+
+  const metaInfo = displayMeta
+    ? `<span class="version-badge">Transformed ${escapeHtml(formatDate(displayMeta.timestamp))}</span>` +
+      ` <span class="record-count">${displayMeta.rowCount || displayRows.length} rows</span>`
+    : '';
+
+  const tableColumns = icsShowAll ? ITEM_COST_SETUP_COLUMNS : ITEM_COST_SETUP_KEY_COLUMNS;
+  const fieldSources = getFieldSources();
+
+  let tableHtml = '';
+  if (displayRows.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No item cost data to transform. Import an Item Cost CSV first.</p></div>`;
+  } else {
+    const headerRow = tableColumns
+      .map((col) => {
+        const header = /** @type {Record<string, any>} */ (ITEM_COST_SETUP_HEADERS)[col] || col;
+        const source = fieldSources[col] || '';
+        return `<th title="${escapeHtml(source)}">${escapeHtml(String(header))}</th>`;
+      })
+      .join('');
+    const bodyRows = displayRows
+      .map(
+        (row) =>
+          '<tr>' +
+          tableColumns.map((col) => {
+            const val = /** @type {Record<string, any>} */ (row)[col];
+            const formatted = typeof val === 'number' ? (Number.isInteger(val) ? String(val) : val.toFixed(2)) : String(val ?? '');
+            return `<td>${escapeHtml(formatted)}</td>`;
+          }).join('') +
+          '</tr>'
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
+  const toggleLabel = icsShowAll ? 'Show Key Columns' : 'Show All Columns';
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; ${escapeHtml(project.name)}</a>
+      <h2 class="view-title">Item Cost with Setup</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-retransform-ics">Re-transform</button>
+      <button class="btn btn-secondary" id="btn-toggle-ics-columns">${toggleLabel}</button>
+      <button class="btn btn-secondary" id="btn-show-ics-sources">Show Field Sources</button>
+    </div>
+    <div class="card">
+      ${tableHtml}
+    </div>
+    <div id="ics-sources-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3>Field Source Mapping</h3>
+        <p class="text-muted">Shows which source field produced each working field.</p>
+        <table class="detail-table">
+          <tr><th>Working Field</th><th>Source</th></tr>
+          ${ITEM_COST_SETUP_COLUMNS.map((col) =>
+            `<tr><td><strong>${escapeHtml(String(/** @type {Record<string, any>} */ (ITEM_COST_SETUP_HEADERS)[col] || col))}</strong></td><td>${escapeHtml(fieldSources[col] || '')}</td></tr>`
+          ).join('')}
+        </table>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="btn-close-ics-sources">Close</button>
+        </div>
+      </div>
+    </div>
+  `);
+
+  // Event listeners
+  const retransformBtn = document.getElementById('btn-retransform-ics');
+  const toggleBtn = document.getElementById('btn-toggle-ics-columns');
+  const showSourcesBtn = document.getElementById('btn-show-ics-sources');
+  const sourcesModal = document.getElementById('ics-sources-modal');
+  const closeSourcesBtn = document.getElementById('btn-close-ics-sources');
+
+  if (retransformBtn) {
+    retransformBtn.addEventListener('click', async () => {
+      const freshItemCosts = await getItemCosts(projectId);
+      if (freshItemCosts.length === 0) {
+        alert('No item cost data to transform. Import an Item Cost CSV first.');
+        return;
+      }
+      const icMeta = await getItemCostMeta(projectId);
+      await transformItemCosts(projectId, freshItemCosts, costCodes, wageEntries, icMeta ? icMeta.version : '', 'user');
+      alert('Transformation complete.');
+      renderProjectItemCostSetup(projectId);
+    });
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      icsShowAll = !icsShowAll;
+      renderProjectItemCostSetup(projectId);
+    });
+  }
+
+  if (showSourcesBtn && sourcesModal) {
+    showSourcesBtn.addEventListener('click', () => {
+      sourcesModal.style.display = 'flex';
+    });
+  }
+
+  if (closeSourcesBtn && sourcesModal) {
+    closeSourcesBtn.addEventListener('click', () => {
+      sourcesModal.style.display = 'none';
+    });
+    const backdrop = sourcesModal.querySelector('.modal-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        sourcesModal.style.display = 'none';
+      });
+    }
   }
 }
 
