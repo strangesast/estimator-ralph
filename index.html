@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExcelEstimates</title>
+  <link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="app-header">
+      <h1 class="app-title">ExcelEstimates</h1>
+    </header>
+    <div class="app-layout">
+      <nav class="sidebar" id="sidebar">
+        <ul class="nav-list">
+          <li><a href="#/projects" class="nav-link" data-route="/projects">Projects</a></li>
+          <li><a href="#/cost-codes" class="nav-link" data-route="/cost-codes">Cost Codes</a></li>
+          <li><a href="#/material-codes" class="nav-link" data-route="/material-codes">Material Codes</a></li>
+          <li><a href="#/wage-calculator" class="nav-link" data-route="/wage-calculator">Wage Calculator</a></li>
+          <li><a href="#/audit-log" class="nav-link" data-route="/audit-log">Audit Log</a></li>
+        </ul>
+      </nav>
+      <main class="main-content" id="main-content">
+        <!-- Views rendered here by router -->
+      </main>
+    </div>
+  </div>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
