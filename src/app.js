@@ -179,6 +179,8 @@ import {
   ET_HEADERS,
   EQUIPMENT_CATEGORIES,
   TRAVEL_CATEGORIES,
+  getEquipmentCategories,
+  getTravelCategories,
 } from './equip-travel.js';
 import {
   getAllOtherCostData,
@@ -194,6 +196,7 @@ import {
   AOC_KEY_COLUMNS,
   AOC_HEADERS,
   COST_CATEGORIES,
+  getOtherCostCategories,
 } from './all-other-cost.js';
 import {
   getCostBudgetData,
@@ -351,6 +354,27 @@ import {
   createProjectFromTemplate,
   cloneProject,
 } from './templates.js';
+import {
+  getDivisions,
+  getDivisionVersion,
+  createDivision,
+  updateDivision,
+  deleteDivision,
+  getScopeTypes,
+  getScopeTypeVersion,
+  createScopeType,
+  updateScopeType,
+  deleteScopeType,
+  getCostCategories,
+  getCostCategoryVersion,
+  createCostCategory,
+  updateCostCategory,
+  deleteCostCategory,
+  getCategoriesByGroup,
+  resolveAggregationRule,
+  classifyCostType,
+  validateCustomFormula,
+} from './configurer.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -363,6 +387,7 @@ const routes = {
   '/wage-calculator': renderWageCalculator,
   '/audit-log': renderAuditLog,
   '/templates': renderTemplates,
+  '/configurer': renderConfigurer,
   '/sample-data': renderSampleData,
   '/validation': renderValidation,
 };
@@ -6448,6 +6473,326 @@ async function renderTemplates() {
         await deleteTemplate(id, 'user');
         renderTemplates();
       }
+    });
+  });
+}
+
+// --- Configurer View ---
+
+async function renderConfigurer() {
+  renderMain(`<h2 class="view-title">Configurer</h2><div class="card"><p>Loading...</p></div>`);
+
+  const [divisions, scopeTypes, costCategories, divVersion, stVersion, ccVersion] = await Promise.all([
+    getDivisions(),
+    getScopeTypes(),
+    getCostCategories(),
+    getDivisionVersion(),
+    getScopeTypeVersion(),
+    getCostCategoryVersion(),
+  ]);
+
+  // --- Divisions table ---
+  const divRows = divisions
+    .filter((d) => d.status === 'active')
+    .map((d) =>
+      `<tr>` +
+      `<td>${escapeHtml(d.code || '')}</td>` +
+      `<td>${escapeHtml(d.name || '')}</td>` +
+      `<td>${escapeHtml(d.description || '')}</td>` +
+      `<td>${escapeHtml(d.costCodeRangeStart || '')} — ${escapeHtml(d.costCodeRangeEnd || '')}</td>` +
+      `<td class="action-cell">` +
+      `<button class="btn btn-secondary btn-sm" data-action="cfg-div-edit" data-id="${escapeHtml(d.id)}">Edit</button>` +
+      `<button class="btn btn-danger btn-sm" data-action="cfg-div-delete" data-id="${escapeHtml(d.id)}">Retire</button>` +
+      `</td></tr>`
+    ).join('');
+
+  // --- Scope Types table ---
+  const stRows = scopeTypes
+    .filter((s) => s.status === 'active')
+    .map((s) =>
+      `<tr>` +
+      `<td>${escapeHtml(s.code || '')}</td>` +
+      `<td>${escapeHtml(s.name || '')}</td>` +
+      `<td>${escapeHtml(s.description || '')}</td>` +
+      `<td>${escapeHtml(s.aggregationRule || '')}</td>` +
+      `<td>${escapeHtml((s.customFields || []).join(', '))}</td>` +
+      `<td class="action-cell">` +
+      `<button class="btn btn-secondary btn-sm" data-action="cfg-st-edit" data-id="${escapeHtml(s.id)}">Edit</button>` +
+      `<button class="btn btn-danger btn-sm" data-action="cfg-st-delete" data-id="${escapeHtml(s.id)}">Retire</button>` +
+      `</td></tr>`
+    ).join('');
+
+  // --- Cost Categories table ---
+  const ccRows = costCategories
+    .filter((c) => c.status === 'active')
+    .sort((a, b) => a.displayOrder - b.displayOrder)
+    .map((c) =>
+      `<tr>` +
+      `<td>${escapeHtml(c.code || '')}</td>` +
+      `<td>${escapeHtml(c.name || '')}</td>` +
+      `<td>${escapeHtml(c.group || '')}</td>` +
+      `<td>${escapeHtml(c.aggregationRule || '')}</td>` +
+      `<td>${c.displayOrder}</td>` +
+      `<td class="action-cell">` +
+      `<button class="btn btn-secondary btn-sm" data-action="cfg-cc-edit" data-id="${escapeHtml(c.id)}">Edit</button>` +
+      `<button class="btn btn-danger btn-sm" data-action="cfg-cc-delete" data-id="${escapeHtml(c.id)}">Retire</button>` +
+      `</td></tr>`
+    ).join('');
+
+  renderMain(`
+    <div class="view-header">
+      <h2 class="view-title">Configurer</h2>
+    </div>
+    <p class="text-muted">Define divisions, scope types, and cost categories. All changes are versioned and audited. Existing estimates are not affected unless explicitly upgraded.</p>
+
+    <h3 style="margin-top:var(--spacing-lg)">Divisions</h3>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-new-div">Add Division</button>
+      <span class="record-count">${divisions.filter((d) => d.status === 'active').length} active divisions${divVersion ? ` — v${formatDate(divVersion.timestamp)}` : ''}</span>
+    </div>
+    <div class="card">
+      <div class="table-scroll"><table class="data-table">
+        <thead><tr><th>Code</th><th>Name</th><th>Description</th><th>Cost Code Range</th><th>Actions</th></tr></thead>
+        <tbody>${divRows || '<tr><td colspan="5">No divisions defined.</td></tr>'}</tbody>
+      </table></div>
+    </div>
+
+    <h3 style="margin-top:var(--spacing-lg)">Scope Types</h3>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-new-st">Add Scope Type</button>
+      <span class="record-count">${scopeTypes.filter((s) => s.status === 'active').length} active scope types${stVersion ? ` — v${formatDate(stVersion.timestamp)}` : ''}</span>
+    </div>
+    <div class="card">
+      <div class="table-scroll"><table class="data-table">
+        <thead><tr><th>Code</th><th>Name</th><th>Description</th><th>Aggregation Rule</th><th>Custom Fields</th><th>Actions</th></tr></thead>
+        <tbody>${stRows || '<tr><td colspan="6">No scope types defined.</td></tr>'}</tbody>
+      </table></div>
+    </div>
+
+    <h3 style="margin-top:var(--spacing-lg)">Cost Categories</h3>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-new-cc">Add Cost Category</button>
+      <span class="record-count">${costCategories.filter((c) => c.status === 'active').length} active categories${ccVersion ? ` — v${formatDate(ccVersion.timestamp)}` : ''}</span>
+    </div>
+    <div class="card">
+      <div class="table-scroll"><table class="data-table">
+        <thead><tr><th>Code</th><th>Name</th><th>Group</th><th>Aggregation</th><th>Order</th><th>Actions</th></tr></thead>
+        <tbody>${ccRows || '<tr><td colspan="6">No cost categories defined.</td></tr>'}</tbody>
+      </table></div>
+    </div>
+
+    <!-- Division Modal -->
+    <div id="cfg-div-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3 id="cfg-div-modal-title">Add Division</h3>
+        <form id="cfg-div-form">
+          <input type="hidden" id="cfg-div-id">
+          <div class="form-group"><label class="form-label" for="cfg-div-code">Code</label><input class="form-input" type="text" id="cfg-div-code" required placeholder="e.g. 010"></div>
+          <div class="form-group"><label class="form-label" for="cfg-div-name">Name</label><input class="form-input" type="text" id="cfg-div-name" required></div>
+          <div class="form-group"><label class="form-label" for="cfg-div-desc">Description</label><input class="form-input" type="text" id="cfg-div-desc"></div>
+          <div class="form-group"><label class="form-label" for="cfg-div-range-start">Cost Code Range Start</label><input class="form-input" type="text" id="cfg-div-range-start" placeholder="e.g. 010-000"></div>
+          <div class="form-group"><label class="form-label" for="cfg-div-range-end">Cost Code Range End</label><input class="form-input" type="text" id="cfg-div-range-end" placeholder="e.g. 010-999"></div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-div-modal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Scope Type Modal -->
+    <div id="cfg-st-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3 id="cfg-st-modal-title">Add Scope Type</h3>
+        <form id="cfg-st-form">
+          <input type="hidden" id="cfg-st-id">
+          <div class="form-group"><label class="form-label" for="cfg-st-code">Code</label><input class="form-input" type="text" id="cfg-st-code" required placeholder="e.g. LABOR"></div>
+          <div class="form-group"><label class="form-label" for="cfg-st-name">Name</label><input class="form-input" type="text" id="cfg-st-name" required></div>
+          <div class="form-group"><label class="form-label" for="cfg-st-desc">Description</label><input class="form-input" type="text" id="cfg-st-desc"></div>
+          <div class="form-group"><label class="form-label" for="cfg-st-agg">Aggregation Rule</label>
+            <select class="form-input" id="cfg-st-agg" required>
+              <option value="LABOR">LABOR</option>
+              <option value="MATERIAL">MATERIAL</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label" for="cfg-st-fields">Custom Fields (comma-separated)</label><input class="form-input" type="text" id="cfg-st-fields" placeholder="e.g. fieldA, fieldB"></div>
+          <div class="form-group"><label class="form-label" for="cfg-st-pattern">Area Designation Pattern</label><input class="form-input" type="text" id="cfg-st-pattern" placeholder="e.g. .*" value=".*"></div>
+          <div class="form-group">
+            <label class="form-label"><input type="checkbox" id="cfg-st-inclusion" checked> Inclusion Default</label>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-st-modal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Cost Category Modal -->
+    <div id="cfg-cc-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3 id="cfg-cc-modal-title">Add Cost Category</h3>
+        <form id="cfg-cc-form">
+          <input type="hidden" id="cfg-cc-id">
+          <div class="form-group"><label class="form-label" for="cfg-cc-code">Code</label><input class="form-input" type="text" id="cfg-cc-code" required></div>
+          <div class="form-group"><label class="form-label" for="cfg-cc-name">Name</label><input class="form-input" type="text" id="cfg-cc-name" required></div>
+          <div class="form-group"><label class="form-label" for="cfg-cc-group">Group</label>
+            <select class="form-input" id="cfg-cc-group" required>
+              <option value="equipment">Equipment</option>
+              <option value="travel">Travel</option>
+              <option value="other">Other</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label" for="cfg-cc-agg">Aggregation Rule</label>
+            <select class="form-input" id="cfg-cc-agg" required>
+              <option value="sum">Sum</option>
+              <option value="average">Average</option>
+              <option value="max">Max</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label" for="cfg-cc-order">Display Order</label><input class="form-input" type="number" id="cfg-cc-order" required value="1"></div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-cc-modal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `);
+
+  // --- Event Wiring ---
+  configurerModalWiring('div', divisions);
+  configurerModalWiring('st', scopeTypes);
+  configurerModalWiring('cc', costCategories);
+}
+
+/**
+ * Wire up modal open/close/submit and action buttons for a configurer section.
+ * @param {'div'|'st'|'cc'} section
+ * @param {Array<Record<string, any>>} items
+ */
+function configurerModalWiring(section, items) {
+  const modal = document.getElementById(`cfg-${section}-modal`);
+  const form = /** @type {HTMLFormElement|null} */ (document.getElementById(`cfg-${section}-form`));
+  const newBtn = document.getElementById(`btn-new-${section}`);
+  const cancelBtn = document.getElementById(`btn-cancel-${section}-modal`);
+  const titleEl = document.getElementById(`cfg-${section}-modal-title`);
+
+  if (newBtn && modal) {
+    newBtn.addEventListener('click', () => {
+      if (titleEl) titleEl.textContent = section === 'div' ? 'Add Division' : section === 'st' ? 'Add Scope Type' : 'Add Cost Category';
+      if (form) form.reset();
+      const idInput = /** @type {HTMLInputElement|null} */ (document.getElementById(`cfg-${section}-id`));
+      if (idInput) idInput.value = '';
+      modal.style.display = 'flex';
+    });
+  }
+  if (cancelBtn && modal) {
+    cancelBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+    const backdrop = modal.querySelector('.modal-backdrop');
+    if (backdrop) backdrop.addEventListener('click', () => { modal.style.display = 'none'; });
+  }
+
+  if (form && modal) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const idInput = /** @type {HTMLInputElement|null} */ (document.getElementById(`cfg-${section}-id`));
+      const editId = idInput ? idInput.value : '';
+
+      if (section === 'div') {
+        const code = /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-code')).value;
+        const name = /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-name')).value;
+        const desc = /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-desc')).value;
+        const rangeStart = /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-range-start')).value;
+        const rangeEnd = /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-range-end')).value;
+        if (editId) {
+          await updateDivision(editId, { code, name, description: desc, costCodeRangeStart: rangeStart, costCodeRangeEnd: rangeEnd });
+        } else {
+          await createDivision({ code, name, description: desc, costCodeRangeStart: rangeStart, costCodeRangeEnd: rangeEnd, status: 'active' });
+        }
+      } else if (section === 'st') {
+        const code = /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-code')).value;
+        const name = /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-name')).value;
+        const desc = /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-desc')).value;
+        const agg = /** @type {HTMLSelectElement} */ (document.getElementById('cfg-st-agg')).value;
+        const fieldsStr = /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-fields')).value;
+        const pattern = /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-pattern')).value;
+        const inclusion = /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-inclusion')).checked;
+        const customFields = fieldsStr ? fieldsStr.split(',').map((f) => f.trim()).filter(Boolean) : [];
+        if (editId) {
+          await updateScopeType(editId, { code, name, description: desc, aggregationRule: agg, customFields, areaDesignationPattern: pattern, inclusionDefault: inclusion });
+        } else {
+          await createScopeType({ code, name, description: desc, aggregationRule: agg, customFields, areaDesignationPattern: pattern, inclusionDefault: inclusion, status: 'active' });
+        }
+      } else if (section === 'cc') {
+        const code = /** @type {HTMLInputElement} */ (document.getElementById('cfg-cc-code')).value;
+        const name = /** @type {HTMLInputElement} */ (document.getElementById('cfg-cc-name')).value;
+        const group = /** @type {HTMLSelectElement} */ (document.getElementById('cfg-cc-group')).value;
+        const agg = /** @type {HTMLSelectElement} */ (document.getElementById('cfg-cc-agg')).value;
+        const order = parseInt(/** @type {HTMLInputElement} */ (document.getElementById('cfg-cc-order')).value, 10) || 1;
+        if (editId) {
+          await updateCostCategory(editId, { code, name, group, aggregationRule: agg, displayOrder: order });
+        } else {
+          await createCostCategory({ code, name, group, aggregationRule: agg, displayOrder: order, status: 'active' });
+        }
+      }
+      modal.style.display = 'none';
+      renderConfigurer();
+    });
+  }
+
+  // Edit buttons
+  document.querySelectorAll(`[data-action="cfg-${section}-edit"]`).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      const item = items.find((i) => i.id === id);
+      if (!item || !modal) return;
+      if (titleEl) titleEl.textContent = section === 'div' ? 'Edit Division' : section === 'st' ? 'Edit Scope Type' : 'Edit Cost Category';
+      const idInput = /** @type {HTMLInputElement|null} */ (document.getElementById(`cfg-${section}-id`));
+      if (idInput) idInput.value = id || '';
+
+      if (section === 'div') {
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-code')).value = item.code || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-name')).value = item.name || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-desc')).value = item.description || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-range-start')).value = item.costCodeRangeStart || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-div-range-end')).value = item.costCodeRangeEnd || '';
+      } else if (section === 'st') {
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-code')).value = item.code || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-name')).value = item.name || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-desc')).value = item.description || '';
+        /** @type {HTMLSelectElement} */ (document.getElementById('cfg-st-agg')).value = item.aggregationRule || 'OTHER';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-fields')).value = (item.customFields || []).join(', ');
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-pattern')).value = item.areaDesignationPattern || '.*';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-st-inclusion')).checked = item.inclusionDefault !== false;
+      } else if (section === 'cc') {
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-cc-code')).value = item.code || '';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-cc-name')).value = item.name || '';
+        /** @type {HTMLSelectElement} */ (document.getElementById('cfg-cc-group')).value = item.group || 'other';
+        /** @type {HTMLSelectElement} */ (document.getElementById('cfg-cc-agg')).value = item.aggregationRule || 'sum';
+        /** @type {HTMLInputElement} */ (document.getElementById('cfg-cc-order')).value = String(item.displayOrder || 1);
+      }
+      modal.style.display = 'flex';
+    });
+  });
+
+  // Delete/Retire buttons
+  document.querySelectorAll(`[data-action="cfg-${section}-delete"]`).forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      const label = section === 'div' ? 'division' : section === 'st' ? 'scope type' : 'cost category';
+      if (!confirm(`Retire this ${label}? It will no longer appear in new estimates.`)) return;
+      if (section === 'div') await deleteDivision(id);
+      else if (section === 'st') await deleteScopeType(id);
+      else await deleteCostCategory(id);
+      renderConfigurer();
     });
   });
 }

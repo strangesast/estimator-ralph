@@ -91,7 +91,7 @@ const EDITABLE_COLUMNS = new Set([
   'notes',
 ]);
 
-/** Common cost categories. */
+/** Common cost categories (defaults — use getOtherCostCategories() for data-driven list). */
 export const COST_CATEGORIES = [
   'Permits & Fees',
   'Bonds',
@@ -106,6 +106,19 @@ export const COST_CATEGORIES = [
   'Temporary Utilities',
   'Other',
 ];
+
+/**
+ * Get other cost categories from the configurer catalog with fallback to defaults.
+ * @returns {Promise<string[]>}
+ */
+export async function getOtherCostCategories() {
+  try {
+    const { getCategoriesByGroup } = await import('./configurer.js');
+    const cats = await getCategoriesByGroup('other');
+    if (cats.length > 0) return cats.map((c) => c.name);
+  } catch (_e) { /* fallback */ }
+  return COST_CATEGORIES;
+}
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 

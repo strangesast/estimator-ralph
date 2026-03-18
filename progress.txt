@@ -547,6 +547,11 @@
   - Catalog data (cost codes) can be derived from item-cost CSVs by extracting unique accounting codes
   - HTMLButtonElement type cast needed for `.disabled` property — use `/** @type {HTMLButtonElement|null} */` pattern
   - Progress bar pattern: track steps with counter, update width% in onProgress callback
+- Configurer module: `src/configurer.js` manages divisions, scope types, cost categories as versioned catalogs (types: `divisions`, `scope_types`, `cost_categories`)
+- Configurer auto-seeds defaults on first access if no catalog version exists — ensures backward compatibility
+- Data-driven categories: use `getEquipmentCategories()`, `getTravelCategories()`, `getOtherCostCategories()` async getters with fallback to hardcoded defaults
+- Configurer route: `#/configurer` with `cfg-div-`, `cfg-st-`, `cfg-cc-` prefixes for UI elements
+- `resolveAggregationRule(costType, scopeTypes)` and `classifyCostType(costType, division, scopeTypes)` provide calculation routing with fallback
 ---
 
 ## 2026-03-18 - US-037
@@ -557,4 +562,16 @@
   - Clone/template data copy: strip `id`, `createdAt`, `updatedAt` from source records, set new key as `{prefix}_{newProjectId}`
   - Project creation modal extended with mode selector (blank/template/clone) using hidden input fields for mode and source ID
   - `ESTIMATE_KEY_PREFIXES` from db.js lists all 19 data prefixes — reuse for snapshot/restore/clone operations
+---
+
+## 2026-03-18 - US-038
+- What was implemented: Division and scope extensibility — configurer role. Created data-driven management for divisions, scope types, and cost categories. All three are versioned catalogs with full CRUD, auto-seeded defaults, and audit trail. Added configurer UI at #/configurer with tables and modals for each entity type. Updated equip-travel.js, all-other-cost.js, and proposal.js to support data-driven categories with fallback to hardcoded defaults.
+- Files changed: src/configurer.js (new — divisions, scope types, cost categories catalogs with CRUD, validation, calculation helpers), src/app.js (imports, route, renderConfigurer, configurerModalWiring), index.html (Configurer nav link), src/equip-travel.js (getEquipmentCategories, getTravelCategories async getters), src/all-other-cost.js (getOtherCostCategories async getter), src/proposal.js (classifySection now accepts optional scopeTypes param), prd.json (US-038 passes: true)
+- **Learnings for future iterations:**
+  - Configurer catalogs use same `createCatalogVersion`/`getLatestCatalogVersion` pattern as cost codes/material codes/wages
+  - Auto-seed pattern: check for existing catalog version, if none exists create one with defaults — ensures seamless first-use experience
+  - Retirement vs deletion: configurer items are "retired" (status: 'retired') not removed — preserves referential integrity with historical estimates
+  - Dynamic import pattern: `await import('./configurer.js')` used in equip-travel and all-other-cost modules to avoid circular dependencies
+  - `configurerModalWiring(section, items)` reusable function handles modal open/close/submit/edit/delete for all three entity types via parameterized prefix
+  - Custom formula support: `validateCustomFormula()` and `evaluateCustomFormula()` allow user-defined calculation rules for new scope types
 ---

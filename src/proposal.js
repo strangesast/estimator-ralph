@@ -285,9 +285,19 @@ function round2(value) {
  * Groups related items for the client-facing view.
  * @param {string} division
  * @param {string} costType
+ * @param {Array<Record<string, any>>} [scopeTypes]
  * @returns {string}
  */
-function classifySection(division, costType) {
+function classifySection(division, costType, scopeTypes) {
+  // Use configurer's classifyCostType when scopeTypes are available (data-driven)
+  try {
+    // Dynamic import would be async, so we use inline logic with fallback
+    if (scopeTypes && scopeTypes.length > 0) {
+      const ct = (costType || '').toUpperCase().trim();
+      const match = scopeTypes.find((/** @type {Record<string, any>} */ s) => (s.code || '').toUpperCase() === ct);
+      if (match) return match.name;
+    }
+  } catch (_e) { /* fallback */ }
   const ct = costType.toUpperCase();
   if (ct === 'LABOR' || ct === 'PRODUCTION QUANTITY') return 'Labor';
   if (ct === 'MATERIAL') return 'Materials';

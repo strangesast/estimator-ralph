@@ -639,7 +639,7 @@
         "Typecheck passes"
       ],
       "priority": 38,
-      "passes": false,
+      "passes": true,
       "notes": "This is the most advanced extensibility feature. Divisions, scopes, and cost categories must not be hard-coded."
     }
   ]

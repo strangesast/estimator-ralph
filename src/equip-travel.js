@@ -183,7 +183,7 @@ const EDITABLE_COLUMNS = new Set([
   'vendor',
 ]);
 
-/** Equipment categories. */
+/** Equipment categories (defaults — use getEquipmentCategories() for data-driven list). */
 export const EQUIPMENT_CATEGORIES = [
   'Heavy Equipment',
   'Small Equipment',
@@ -197,7 +197,7 @@ export const EQUIPMENT_CATEGORIES = [
   'Other Equipment',
 ];
 
-/** Travel categories. */
+/** Travel categories (defaults — use getTravelCategories() for data-driven list). */
 export const TRAVEL_CATEGORIES = [
   'Airfare',
   'Hotel',
@@ -208,6 +208,32 @@ export const TRAVEL_CATEGORIES = [
   'Parking',
   'Other Travel',
 ];
+
+/**
+ * Get equipment categories from the configurer catalog with fallback to defaults.
+ * @returns {Promise<string[]>}
+ */
+export async function getEquipmentCategories() {
+  try {
+    const { getCategoriesByGroup } = await import('./configurer.js');
+    const cats = await getCategoriesByGroup('equipment');
+    if (cats.length > 0) return cats.map((c) => c.name);
+  } catch (_e) { /* fallback */ }
+  return EQUIPMENT_CATEGORIES;
+}
+
+/**
+ * Get travel categories from the configurer catalog with fallback to defaults.
+ * @returns {Promise<string[]>}
+ */
+export async function getTravelCategories() {
+  try {
+    const { getCategoriesByGroup } = await import('./configurer.js');
+    const cats = await getCategoriesByGroup('travel');
+    if (cats.length > 0) return cats.map((c) => c.name);
+  } catch (_e) { /* fallback */ }
+  return TRAVEL_CATEGORIES;
+}
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
