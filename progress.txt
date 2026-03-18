@@ -21,6 +21,11 @@
 - `getEvaluationOrder(formulas)` returns topological sort with cycle detection
 - `extractVariables(expression)` returns variable names referenced in an expression
 - `buildDependencyGraph(formulas)` returns `{ dependencies, dependents }` adjacency lists
+- Catalog UI pattern: each catalog page is a standalone module (e.g., `src/cost-codes.js`) that exports a `render*` function wired in `app.js`
+- CSV import pattern: `parseCSV()` handles quoted fields; import replaces all existing records then creates a new catalog version
+- Modal pattern: use `modal-overlay` div appended to container; `closeModal()` hides and clears it
+- Chip/tag CSS: `.chip--{category}` for color-coded category labels (material, labor, equipment, etc.)
+- Toolbar pattern: `.toolbar` with `.toolbar__search` + `.toolbar__actions` for search + action buttons
 - PERCENT inputs: set `is_percent: true` on FormulaDef — stored as 5 (meaning 5%), engine divides by 100 before arithmetic
 - FormulaDef has: name, expression, classification (input|intermediate|output), human_description, unit_of_measure, default_value, is_percent, source
 - Supported functions: CEIL, FLOOR, ROUND, MIN, MAX, ABS, IF, SUM, LOOKUP, PI
@@ -68,4 +73,16 @@
   - LOOKUP function enables catalog-driven values (e.g., unit costs from material catalog)
   - Legacy `evaluate()` function preserved for backward compat — wraps new engine
   - formatNumber() handles currency ($), percentages (%), and general numeric formatting with commas
+---
+
+## 2026-03-18 - US-004
+- What was implemented: Cost code catalog with schema (code, description, division, account_group, cost_category), CSV import, searchable table UI, add/edit/delete CRUD, version indicator, modal dialogs
+- Files changed: src/cost-codes.js (new), src/app.js (route wiring), src/styles.css (toolbar, modal, chip, alert, version-bar styles)
+- **Learnings for future iterations:**
+  - Each catalog module exports a single `render*` function that `app.js` imports and wires to its route
+  - CSV import uses `parseCSV()` with full quoted-field handling; header matching is flexible (normalizeHeader)
+  - CRUD operations create a new catalog version snapshot after each change for immutable versioning
+  - Modal overlay is appended to the route container, not body — keeps it scoped to the page
+  - Chip colors defined per cost category in CSS; reusable for material codes and other typed enums
+  - The `confirm()` dialog is used for delete confirmation — simple and effective for this app
 ---

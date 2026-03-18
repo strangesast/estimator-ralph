@@ -4,6 +4,7 @@
  */
 
 import { el, pageHeader, emptyState } from './ui.js';
+import { renderCostCodes } from './cost-codes.js';
 
 /**
  * @typedef {Object} Route
@@ -20,7 +21,7 @@ const routes = [
   { path: 'projects',    label: 'Projects',               section: 'main',     render: renderPlaceholder },
   { path: 'scopes',      label: 'Scope Definitions',      section: 'main',     render: renderPlaceholder },
   { path: 'templates',   label: 'Calculation Templates',  section: 'main',     render: renderPlaceholder },
-  { path: 'cost-codes',  label: 'Cost Codes',             section: 'catalogs', render: renderPlaceholder },
+  { path: 'cost-codes',  label: 'Cost Codes',             section: 'catalogs', render: renderCostCodes },
   { path: 'materials',   label: 'Material Codes',         section: 'catalogs', render: renderPlaceholder },
   { path: 'wages',       label: 'Wage Calculator',        section: 'catalogs', render: renderPlaceholder },
   { path: 'audit-log',   label: 'Audit Log',              section: 'tools',    render: renderPlaceholder },

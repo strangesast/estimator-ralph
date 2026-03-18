@@ -196,7 +196,7 @@
         "Typecheck passes"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "Schema adds account_group and cost_category (typed enum, not free text) to enable proper budget aggregation downstream. Sample data includes 294 pre-loaded cost codes so the user can explore immediately."
     },
     {
