@@ -45,6 +45,9 @@
 - Cross-template dependency graph: `buildTemplateDependencyGraph()`, `getTemplateEvaluationOrder()`, `detectCycle()`, `getDownstreamTemplates()` in `calculation-dependencies.js`
 - SVG flow diagram pattern: use `document.createElementNS('http://www.w3.org/2000/svg', ...)` for SVG elements inside vanilla JS modules
 - Cast `getAllRecords()` return to specific types: `/** @type {MyType[]} */ (await getAllRecords(STORES.xxx))`
+- Dynamic routing: `matchProjectRoute()` in app.js handles `project/{id}/{subpage}` — extend regex for new sub-pages
+- Project sub-page pattern: breadcrumb + tabs + content; use `proj-breadcrumb`, `proj-tabs` CSS classes
+- Pinned catalog versions: projects store version IDs at creation time via `pinCurrentCatalogVersions()`
 
 ---
 
@@ -163,4 +166,15 @@
   - Cycle detection uses BFS from proposed downstream through existing dependents to check if it reaches the proposed upstream
   - DB version bump (2→3) adds the new store; existing `onupgradeneeded` handles creating stores that don't exist
 ---
+
+## 2026-03-18 - US-010
+- What was implemented: Projects module with full project lifecycle — project list at #/projects with search, create project modal (name, company, bid date, estimator, address, division), catalog version pinning, initial estimate version (v0.1), project overview at #/project/{id}/overview with details/pinned catalogs/scope summary/workflow stages, scope selection at #/project/{id}/scope-definition with toggle cards grouped by category, deselect confirmation, workflow stage generation, sample data loader, dynamic routing in app.js
+- Files changed: src/projects.js (new), src/app.js (dynamic route handling + import), src/styles.css (proj-* CSS classes for breadcrumb, tabs, overview grid, detail list, scope toggle, workflow stages)
+- **Learnings for future iterations:**
+  - Dynamic routing: `matchProjectRoute()` in app.js matches `project/{id}/{subpage}` patterns — add new subpages by extending the regex and adding render calls
+  - Projects sidebar highlight: when on project sub-pages, the sidebar highlights "Projects" by mapping dynamic routes back to the `projects` path
+  - Scope selection uses toggle switches (CSS-only) — the `proj-scope-toggle__switch` class implements a custom checkbox slider
+  - Template matching for scope activation: `default_calculation_templates` on scope definitions are code strings, matched against template names via case-insensitive partial match
+  - Pinned catalog versions store the version ID from `catalogVersions` store at project creation time — future stories should use these pinned versions instead of live catalog data
+  - Workflow stages are generated dynamically from active scope selections — each scope gets 3 ordered steps (import takeoff, configure inputs, review outputs)
 ---

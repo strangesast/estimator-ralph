@@ -302,7 +302,7 @@
         "Typecheck passes"
       ],
       "priority": 10,
-      "passes": false,
+      "passes": true,
       "notes": "Scope selection is a first-class workflow step. The estimator picks 'Gypsum Underlayment' and 'Sound Mat', and the system generates per-scope workflow stages for each. The scope selection screen should explain: 'Select the types of work included in this project. Each scope generates its own workflow steps, calculations, and budget section. You can add or remove scopes later.' Each scope definition card should show a brief description and the number of default calculations it includes."
     },
     {
