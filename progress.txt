@@ -54,6 +54,10 @@
 - Pinned catalog versions: projects store version IDs at creation time via `pinCurrentCatalogVersions()`
 - ActiveCalculation records: store per-scope-per-template input values, evaluated results, explanations, and takeoff assignments in `STORES.activeCalculations`
 - Downstream cascade pattern: when inputs change, find downstream deps via `calculationDependencies` store and auto-update their input values + re-evaluate
+- Line item engine: `evaluateCalculation()` in `line-item-engine.js` produces explained line items from active calcs + takeoff records + templates
+- `evaluateScopePipeline()` runs full scope evaluation in dependency order with incremental skip and Web Worker fallback
+- `aggregateScopeLineItems()` for scope-level aggregation: CEIL(SUM(cost_quantity)) × unit_rate
+- Line items use content-addressed deduplication via `putLineItem()` from db.js
 
 ---
 
@@ -225,4 +229,18 @@
   - Takeoff assignment: `takeoffAssignments` field maps formula name → partition IDs; aggregated quantity sums `takeoff_quantity`/`result`/`quantity` fields from records
   - `recalcIndicators` Set tracks which formulas changed for visual "recalculated" indicator with 3s fade animation
   - Expandable cards pattern: module-scoped `expandedCalcs` Set tracks which calc cards are expanded
+---
+
+## 2026-03-18 - US-014
+- What was implemented: Line item engine — evaluation pipeline that takes configured calculations + takeoff records + catalog data and produces explained line items. Core function `evaluateCalculation()` processes line item rules from templates: per-record items (one line item per takeoff record) and scalar items (one per rule). Scope-level aggregation with CEIL(SUM(cost_quantity)) × unit_rate. Full pipeline `evaluateScopePipeline()` handles dependency ordering, incremental evaluation (skip unchanged calcs), content-addressed deduplication, and Web Worker fallback for >1000 records.
+- Files changed: src/line-item-engine.js (new)
+- **Learnings for future iterations:**
+  - `evaluateCalculation(activeCalc, template, partitionRecords, catalogs, upstreamOutputs)` is the core function — returns `{ lineItems[], calculatedOutputs{}, explanations{} }`
+  - Per-record line items: rules with `source_record_field` generate one line item per takeoff record by re-evaluating formulas with each record's value
+  - Scalar line items: rules without `source_record_field` produce one line item using the already-evaluated formula values
+  - cost_quantity is fractional (NOT rounded per row); scope-level CEIL happens in `aggregateScopeLineItems()`
+  - `evaluateScopePipeline()` handles full scope evaluation: loads data, sorts templates topologically, wires upstream outputs to downstream inputs, persists line items
+  - explanation_json stores per-field human-readable derivations (quantity, cost_quantity, unit_rate, extended_amount, waste_percent)
+  - Web Worker evaluation falls back to main thread on error — worker can't easily use ES module imports
+  - `topologicalSortTemplates()` reuses the same DFS pattern as engine.js but for template-level dependencies
 ---

@@ -383,7 +383,7 @@
         "Typecheck passes"
       ],
       "priority": 14,
-      "passes": false,
+      "passes": true,
       "notes": "This is the core pipeline. What goes in: estimator inputs + takeoff records + catalog data + calculation template rules. What comes out: explained line items. The explanation on each line item is what powers the drill-down — estimators can see exactly why each number is what it is. The explanation must read naturally: 'Bags With Waste = 78.1 bags × (1 + 5% waste) = 82.0 bags' not 'BagsWithWaste = BagsRequired * (1 + WastePercent / 100) = 82.005'."
     },
     {
