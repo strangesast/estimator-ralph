@@ -19,6 +19,11 @@
 - Per-project data (scopes, imports) stored in `estimates` store keyed by `{type}_{projectId}` (e.g., `scopes_abc123`, `itemcost_abc123`)
 - Import modules store metadata (sourceFilename, warningCount, timestamp) alongside data for audit trail display
 - Construct Connect CSV has two formats: 1-tier (8 cols) and 2-tier (9 cols with Bid Area Tier 2) — detect via header presence
+- Engine API: `compute(inputs, catalogSnapshots, graph, catalogCache)` for full eval, `computeIncremental(...)` for partial recalc
+- Graph builder functions: constantNode, referenceNode, arithmeticNode, indexMatchNode, xlookupNode, sumifsNode, ifsNode, filterNode, sortNode, uniqueNode, sequenceNode, textNode, geometricNode
+- Use `buildGraph(defs)` for declarative graph construction from NodeDef arrays
+- `excelRound(value, decimals)` matches Excel "round half away from zero" behavior
+- Catalog cache keyed by `catalogType|versionId|lookupKey` — pass between compute calls to avoid redundant lookups
 
 ---
 
@@ -118,4 +123,17 @@
   - Tier 2 detection via header name matching (`bidareatier2` after normalization)
   - The `cc-` prefix is unused for data-action attributes since this view has no edit/delete actions — uses `cc-view-` for element IDs
   - `hasTier2` flag stored in import metadata so the view can adapt column display without re-parsing
+---
+
+## 2026-03-18 - US-010
+- What was implemented: Dependency graph calculation engine in `src/engine.js` with full support for: graph construction (createGraph, addNode, removeNode), topological sort (Kahn's algorithm), incremental recalculation (affected subgraph only via BFS on dependents), multi-layer caching (catalog lookup cache keyed by type+version+key, subgraph result cache via input hashing), 13 formula node types (constant, reference, arithmetic, index_match, xlookup, sumifs, ifs, filter, sort, unique, sequence, text, geometric), Excel-compatible rounding, and declarative graph building via buildGraph()
+- Files changed: src/engine.js
+- **Learnings for future iterations:**
+  - Engine is a pure function: `compute(inputs, catalogSnapshots, graph, catalogCache)` → `{values, meta, evaluationOrder}`
+  - `computeIncremental()` takes previous values + changed node IDs, computes only affected subgraph via `getAffectedNodes()` BFS
+  - Each formula node has an `evaluate(ctx)` function receiving `{inputs, catalogSnapshots, values, catalogCache}`
+  - Downstream stories should build FormulaNode instances using the builder functions (arithmeticNode, indexMatchNode, etc.) and wire them into a graph
+  - The `meta` field on each node stores formula metadata for the drill-down UI (US-027)
+  - Catalog cache should be shared across compute calls for the same estimate version to avoid redundant lookups
+  - `topologicalSort()` accepts an optional subset parameter for incremental recalc — only sorts within the affected nodes
 ---

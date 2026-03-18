@@ -181,7 +181,7 @@
         "Typecheck passes"
       ],
       "priority": 10,
-      "passes": false,
+      "passes": true,
       "notes": "This is the core calculation engine. Must be deterministic — same inputs always produce identical outputs. Performance target: single cell ~1s, full recalc ~4s."
     },
     {
