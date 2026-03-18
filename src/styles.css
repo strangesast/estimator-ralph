@@ -712,6 +712,200 @@ select.form-input {
   color: var(--color-primary);
 }
 
+/* ===== Calculation Template Cards ===== */
+.tpl-card {
+  margin-bottom: var(--space-md);
+}
+
+.tpl-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+
+.tpl-card__title-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+.tpl-card__name {
+  font-weight: 600;
+  font-size: var(--font-size-lg);
+}
+
+.tpl-card__version {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+}
+
+.tpl-card__actions {
+  display: flex;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+}
+
+.tpl-card__description {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-sm);
+  line-height: 1.6;
+}
+
+.tpl-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xs);
+}
+
+.tpl-card__tags-label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.tpl-card__formula-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  margin-top: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+
+.tpl-card__formula-sep {
+  color: var(--color-text-muted);
+}
+
+.tpl-card__preview {
+  margin-top: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.tpl-card__preview-label {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.tpl-card__preview-value {
+  font-family: var(--font-mono);
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+/* ===== Template Editor Modal ===== */
+.tpl-modal {
+  max-width: 780px;
+}
+
+/* ===== Formula Row ===== */
+.tpl-formula-row {
+  padding: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.tpl-formula-row__top {
+  display: flex;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-xs);
+}
+
+.tpl-formula-row__name {
+  flex: 2;
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.tpl-formula-row__class {
+  flex: 1;
+  min-width: 110px;
+}
+
+.tpl-formula-row__uom {
+  width: 70px;
+  flex: 0 0 70px;
+}
+
+.tpl-formula-row__bottom {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  margin-bottom: var(--space-xs);
+}
+
+.tpl-formula-row__expr {
+  flex: 3;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}
+
+.tpl-formula-row__default {
+  width: 90px;
+  flex: 0 0 90px;
+  font-family: var(--font-mono);
+}
+
+.tpl-formula-row__percent {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tpl-formula-row__desc input {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+/* ===== Line Item Rule Row ===== */
+.tpl-line-item-row {
+  padding: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.tpl-line-item-row__top {
+  display: flex;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-xs);
+}
+
+.tpl-line-item-row__top > input,
+.tpl-line-item-row__top > select {
+  flex: 1;
+}
+
+.tpl-line-item-row__bottom {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+/* ===== Preview table in editor ===== */
+.tpl-preview-table {
+  font-size: var(--font-size-xs);
+}
+
 /* ===== Utility ===== */
 .sr-only {
   position: absolute;
