@@ -12,6 +12,7 @@ import { renderCalculationTemplates } from './calculation-templates.js';
 import { renderCalculationDependencies } from './calculation-dependencies.js';
 import { renderProjects, renderProjectOverview, renderScopeSelection, renderStagePlaceholder } from './projects.js';
 import { renderTakeoffImport } from './takeoff-import.js';
+import { renderScopeConfiguration } from './scope-configuration.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -144,6 +145,12 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
       }
       break;
     case 'scope-configuration':
+      if (scopeParam) {
+        await renderScopeConfiguration(contentContainer, projectId, scopeParam);
+      } else {
+        renderStagePlaceholder(contentContainer, projectId, subpage, scopeParam);
+      }
+      break;
     case 'labor':
     case 'equipment-travel':
     case 'overhead-profit':

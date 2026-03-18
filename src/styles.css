@@ -1826,3 +1826,320 @@ select.form-input {
 .text-right {
   text-align: right;
 }
+
+/* ===== Scope Configuration (US-013) ===== */
+
+.sc-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+}
+
+.sc-card {
+  position: relative;
+}
+
+.sc-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  padding: var(--space-md);
+  gap: var(--space-md);
+  user-select: none;
+}
+
+.sc-card__header:hover {
+  background: var(--color-bg-hover, #f8fafc);
+}
+
+.sc-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: 1;
+}
+
+.sc-card__expand-icon {
+  color: var(--color-text-muted, #64748b);
+  font-size: var(--font-size-sm, 0.875rem);
+  width: 1rem;
+}
+
+.sc-card__title {
+  margin: 0;
+  font-size: var(--font-size-md, 1rem);
+}
+
+.sc-card__version {
+  color: var(--color-text-muted, #64748b);
+  font-size: var(--font-size-sm, 0.875rem);
+}
+
+.sc-card__summary {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.sc-card__remove {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 4px);
+  color: var(--color-danger, #ef4444);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 2px 6px;
+  z-index: 1;
+}
+
+.sc-card__remove:hover {
+  background: var(--color-danger, #ef4444);
+  color: #fff;
+}
+
+.sc-card__body {
+  padding: 0 var(--space-md) var(--space-md);
+  border-top: 1px solid var(--color-border);
+}
+
+.sc-section-label {
+  font-size: var(--font-size-sm, 0.875rem);
+  font-weight: 600;
+  color: var(--color-text-muted, #64748b);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: var(--space-md) 0 var(--space-sm);
+}
+
+/* Inputs */
+
+.sc-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.sc-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg-subtle, #f8fafc);
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--color-border);
+}
+
+.sc-input-row__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-weight: 500;
+}
+
+.sc-input-row__name {
+  font-size: var(--font-size-md, 1rem);
+}
+
+.sc-input-row__unit {
+  color: var(--color-text-muted, #64748b);
+  font-size: var(--font-size-sm, 0.875rem);
+}
+
+.sc-input-row__hint {
+  color: var(--color-text-muted, #64748b);
+  font-size: var(--font-size-xs, 0.75rem);
+  font-family: monospace;
+}
+
+.sc-input-row__field-wrapper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: 300px;
+}
+
+.sc-input-row__field {
+  max-width: 200px;
+}
+
+.sc-input-row__field-unit {
+  color: var(--color-text-muted, #64748b);
+  font-size: var(--font-size-sm, 0.875rem);
+  font-weight: 500;
+}
+
+.sc-input-row__aggregated {
+  font-size: var(--font-size-sm, 0.875rem);
+  color: var(--color-primary);
+  font-weight: 500;
+  margin-top: 4px;
+}
+
+/* Upstream dependency */
+
+.sc-input-row__upstream {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm);
+  background: #eef2ff;
+  border-radius: var(--radius-sm, 4px);
+  font-size: var(--font-size-sm, 0.875rem);
+}
+
+.sc-input-row__upstream-label {
+  color: var(--color-text-muted, #64748b);
+}
+
+.sc-input-row__upstream-value {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+/* Takeoff picker */
+
+.sc-takeoff-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sc-takeoff-picker__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 4px var(--space-sm);
+  border-radius: var(--radius-sm, 4px);
+  cursor: pointer;
+  font-size: var(--font-size-sm, 0.875rem);
+}
+
+.sc-takeoff-picker__item:hover {
+  background: #eef2ff;
+}
+
+.sc-takeoff-picker__name {
+  font-weight: 500;
+}
+
+.sc-takeoff-picker__count {
+  color: var(--color-text-muted, #64748b);
+}
+
+.sc-takeoff-picker__qty {
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+/* Outputs */
+
+.sc-outputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.sc-output-row {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg-subtle, #f8fafc);
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--color-border);
+}
+
+.sc-output-row--recalculated {
+  border-color: var(--color-primary);
+  background: #eef2ff;
+}
+
+.sc-output-row__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.sc-output-row__name {
+  font-weight: 500;
+  flex: 1;
+}
+
+.sc-output-row__value {
+  font-weight: 700;
+  font-size: var(--font-size-lg, 1.125rem);
+  color: var(--color-text);
+}
+
+.sc-output-row__explanation {
+  margin-top: 4px;
+  font-size: var(--font-size-sm, 0.875rem);
+  color: var(--color-text-muted, #64748b);
+  font-family: monospace;
+  line-height: 1.6;
+}
+
+/* Recalculation indicator */
+
+.sc-recalc-indicator {
+  display: none;
+  font-size: var(--font-size-xs, 0.75rem);
+  color: var(--color-primary);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sc-recalc-indicator--visible {
+  display: inline;
+  animation: sc-recalc-fade 3s ease-out forwards;
+}
+
+@keyframes sc-recalc-fade {
+  0% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Actions */
+
+.sc-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-lg);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--color-border);
+}
+
+/* Add calculation modal items */
+
+.sc-add-tpl-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 4px);
+  margin-bottom: var(--space-sm);
+}
+
+.sc-add-tpl-item__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sc-add-tpl-item__desc {
+  font-size: var(--font-size-sm, 0.875rem);
+  color: var(--color-text-muted, #64748b);
+  margin: 0;
+}
+
+.sc-add-tpl-empty {
+  color: var(--color-text-muted, #64748b);
+  text-align: center;
+  padding: var(--space-lg);
+}
