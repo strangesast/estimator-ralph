@@ -55,6 +55,10 @@
 - All Other Cost stored in `estimates` store keyed by `allothercost_{projectId}` — simple qty × unitCost model
 - Combined other-costs view: `#/project/{id}/other-costs` shows Equipment & Travel + All Other Cost in single page
 - The `et-` prefix is used for Equipment & Travel UI elements, `aoc-` for All Other Cost
+- Cost Budget stored in `estimates` store keyed by `costbudget_{projectId}` — record has `accumData` and `budgetData` fields
+- Cost Budget Accumulation: flat list of all cost line items from L&M Cost + Equip & Travel + All Other Cost
+- Cost Budget: summary grouped by division using FILTER/SORT pattern, totals per division
+- The `cb-` prefix is used for Cost Budget UI elements, `cba-` for accumulation toggle
 
 ---
 
@@ -273,4 +277,16 @@
   - Initial row generation from scopes filters by costType (EQUIPMENT/TRAVEL/OTHER/etc.)
   - The `et-` prefix for Equipment & Travel, `aoc-` prefix for All Other Cost UI elements
   - Inline edit pattern in combined view: event delegation on document with data-action attributes, input replace on click, save on blur/Enter
+---
+
+## 2026-03-18 - US-019
+- What was implemented: Cost Budget module (`src/cost-budget.js`) implementing both Cost Budget Accumulation (513 rows × 9 columns, 3,674 formulas) and Cost Budget summary (113 rows × 8 columns). Accumulates all cost line items from three upstream sources: Labor & Material Cost (labor/material breakdown), Equipment & Travel (equipment + travel costs), and All Other Cost (permits, bonds, overhead, etc.). Budget summary groups by division using SORT/FILTER dynamic array patterns. Dependency graph integration via engine.js for formula traceability. Summary function with cost category breakdown and percentages. UI at `#/project/{id}/cost-budget` with cost summary card, budget-by-division table with totals row, accumulation detail table with column toggle, recalculate button. Nav link added to project detail view.
+- Files changed: src/cost-budget.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Cost Budget uses a dual-storage pattern: `accumData` (flat detail) and `budgetData` (grouped summary) in one record
+  - Accumulation pattern: iterate each upstream source, classify costs into labor/material/equipment/other buckets, skip zero-cost rows
+  - Budget summary pattern: group accumulation rows by division via Map, sort alphabetically, compute column sums per group
+  - The `cb-` prefix is used for Cost Budget element IDs, `cba-` toggle controls accumulation column visibility
+  - Upstream data sources: `getLaborMaterialCostData()`, `getEquipTravelData()`, `getAllOtherCostData()` — all async
+  - Percentages computed in render function using the `round2()` helper already in app.js
 ---

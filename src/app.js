@@ -186,6 +186,19 @@ import {
   AOC_HEADERS,
   COST_CATEGORIES,
 } from './all-other-cost.js';
+import {
+  getCostBudgetData,
+  getCostBudgetMeta,
+  computeAndSave as computeCostBudget,
+  getSummary as getCostBudgetSummary,
+  getCostBudgetFormulaInfo,
+  CBA_COLUMNS,
+  CBA_KEY_COLUMNS,
+  CBA_HEADERS,
+  CB_COLUMNS,
+  CB_HEADERS,
+  isNumeric as isCbNumeric,
+} from './cost-budget.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -472,6 +485,10 @@ async function renderProjectDetail(params) {
     renderProjectOtherCosts(projectId);
     return;
   }
+  if (subRoute === 'cost-budget') {
+    renderProjectCostBudget(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -511,6 +528,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/consolidated-lm" class="btn btn-secondary">Consolidated L&amp;M</a>
       <a href="#/project/${escapeHtml(projectId)}/labor-material-cost" class="btn btn-secondary">L&amp;M Cost</a>
       <a href="#/project/${escapeHtml(projectId)}/other-costs" class="btn btn-secondary">Equip, Travel &amp; Other</a>
+      <a href="#/project/${escapeHtml(projectId)}/cost-budget" class="btn btn-secondary">Cost Budget</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -2095,6 +2113,166 @@ async function renderProjectOtherCosts(projectId) {
       return;
     }
   });
+}
+
+/** Whether to show all columns or just key columns in cost budget accumulation view. */
+let cbaShowAll = false;
+
+/**
+ * Render the cost budget view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectCostBudget(projectId) {
+  renderMain(`<h2 class="view-title">Loading Cost Budget...</h2>`);
+
+  const [project, lmcRows, etRows, aocRows] = await Promise.all([
+    getProject(projectId),
+    getLaborMaterialCostData(projectId),
+    getEquipTravelData(projectId),
+    getAllOtherCostData(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  // Check for upstream data
+  if (lmcRows.length === 0 && etRows.length === 0 && aocRows.length === 0) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">Cost Budget &mdash; ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No cost data available</h3>
+        <p>Generate upstream cost data first (L&amp;M Cost, Equipment &amp; Travel, or Other Costs), then return here.</p>
+        <a href="#/project/${escapeHtml(projectId)}/labor-material-cost" class="btn btn-primary">Go to L&amp;M Cost</a>
+      </div>
+    `);
+    return;
+  }
+
+  // Compute cost budget
+  const { accumRows, budgetRows } = await computeCostBudget(projectId, lmcRows, etRows, aocRows, 'user');
+  const summary = getCostBudgetSummary(budgetRows);
+  const meta = await getCostBudgetMeta(projectId);
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${accumRows.length} accum rows → ${budgetRows.length} budget rows | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Cost Budget Summary table (by division)
+  const cbHeaderCells = CB_COLUMNS
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (CB_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let cbBodyHtml = '';
+  for (const row of budgetRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = CB_COLUMNS.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isCbNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isCbNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    cbBodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Totals row
+  cbBodyHtml += `<tr style="font-weight:bold;border-top:2px solid var(--color-border)">
+    <td></td><td>TOTAL</td><td></td>
+    <td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalEquipmentCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalOtherCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.grandTotal.toFixed(2)}</td>
+  </tr>`;
+
+  // Cost Budget Accumulation table (detail)
+  const cbaCols = cbaShowAll ? CBA_COLUMNS : CBA_KEY_COLUMNS;
+  const cbaHeaderCells = cbaCols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (CBA_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let cbaBodyHtml = '';
+  for (const row of accumRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = cbaCols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isCbNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isCbNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    cbaBodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Percentages
+  const laborPct = summary.grandTotal > 0 ? round2((summary.totalLaborCost / summary.grandTotal) * 100) : 0;
+  const materialPct = summary.grandTotal > 0 ? round2((summary.totalMaterialCost / summary.grandTotal) * 100) : 0;
+  const equipPct = summary.grandTotal > 0 ? round2((summary.totalEquipmentCost / summary.grandTotal) * 100) : 0;
+  const otherPct = summary.grandTotal > 0 ? round2((summary.totalOtherCost / summary.grandTotal) * 100) : 0;
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Cost Budget &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="cb-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="cb-toggle-cols">${cbaShowAll ? 'Key Columns' : 'All Columns'}</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Cost Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Labor</td><td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td><td style="text-align:right">${laborPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Material</td><td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td><td style="text-align:right">${materialPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Equipment</td><td style="text-align:right">$${summary.totalEquipmentCost.toFixed(2)}</td><td style="text-align:right">${equipPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Other</td><td style="text-align:right">$${summary.totalOtherCost.toFixed(2)}</td><td style="text-align:right">${otherPct.toFixed(1)}%</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Grand Total</td><td style="text-align:right">$${summary.grandTotal.toFixed(2)}</td><td style="text-align:right">100%</td></tr>
+        <tr><td class="detail-label">Divisions</td><td style="text-align:right">${summary.divisionCount}</td><td></td></tr>
+      </table>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Cost Budget by Division (${budgetRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${cbHeaderCells}</tr></thead>
+          <tbody>${cbBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Cost Budget Accumulation (${accumRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${cbaHeaderCells}</tr></thead>
+          <tbody>${cbaBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `);
+
+  // Button handlers
+  const recalcBtn = document.getElementById('cb-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      renderProjectCostBudget(projectId);
+    });
+  }
+
+  const toggleBtn = document.getElementById('cb-toggle-cols');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      cbaShowAll = !cbaShowAll;
+      renderProjectCostBudget(projectId);
+    });
+  }
 }
 
 /**
