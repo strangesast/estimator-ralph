@@ -181,6 +181,117 @@ export async function getLatestCatalogVersion(catalogType) {
   return filtered[0];
 }
 
+// ── Estimate versioning helpers ──
+
+/**
+ * All estimate store key prefixes. Used to snapshot/restore entire estimate state.
+ * @type {string[]}
+ */
+export const ESTIMATE_KEY_PREFIXES = [
+  'scopes', 'itemcost', 'constructconnect', 'itemcostsetup',
+  'materialcost', 'floorest', 'floorqtycalc', 'consolidatedlm',
+  'labormaterialcost', 'equiptravel', 'allothercost', 'costbudget',
+  'revenuebudget', 'drestimate', 'fpestimate', 'efestimate',
+  'proposal', 'changeorder', 'tasks',
+];
+
+/**
+ * Create an immutable estimate version snapshot.
+ * Captures all estimate records for a project plus catalog version pins.
+ * @param {string} projectId
+ * @param {string} versionName - User-facing name (e.g. 'original bid', 'VE option A')
+ * @param {string} author
+ * @param {string} changeSummary
+ * @param {{ costCodeVersionId: string|null, materialCodeVersionId: string|null, wageVersionId: string|null }} catalogPins
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function createEstimateVersion(projectId, versionName, author, changeSummary, catalogPins) {
+  // Gather all estimate records for this project
+  const allEstimates = await getAllRecords('estimates');
+  /** @type {Record<string, any>} */
+  const snapshotData = {};
+  for (const prefix of ESTIMATE_KEY_PREFIXES) {
+    const key = `${prefix}_${projectId}`;
+    const record = allEstimates.find((r) => r.id === key);
+    if (record) {
+      snapshotData[prefix] = record;
+    }
+  }
+
+  const latest = await getLatestEstimateVersion(projectId);
+  const version = {
+    id: generateId(),
+    projectId,
+    versionId: generateId(),
+    parentVersionId: latest ? latest.versionId : null,
+    versionName,
+    author,
+    changeSummary,
+    catalogPins,
+    data: snapshotData,
+    timestamp: new Date().toISOString(),
+  };
+  return putRecord('estimate_versions', version);
+}
+
+/**
+ * Get all estimate versions for a project, sorted newest-first.
+ * @param {string} projectId
+ * @returns {Promise<Record<string, any>[]>}
+ */
+export async function getEstimateVersions(projectId) {
+  const all = await getAllRecords('estimate_versions');
+  const filtered = all.filter((v) => v.projectId === projectId);
+  filtered.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return filtered;
+}
+
+/**
+ * Get a specific estimate version by versionId.
+ * @param {string} projectId
+ * @param {string} versionId
+ * @returns {Promise<Record<string, any>|undefined>}
+ */
+export async function getEstimateVersion(projectId, versionId) {
+  const all = await getAllRecords('estimate_versions');
+  return all.find((v) => v.projectId === projectId && v.versionId === versionId);
+}
+
+/**
+ * Get the most recent estimate version for a project.
+ * @param {string} projectId
+ * @returns {Promise<Record<string, any>|undefined>}
+ */
+export async function getLatestEstimateVersion(projectId) {
+  const versions = await getEstimateVersions(projectId);
+  return versions.length > 0 ? versions[0] : undefined;
+}
+
+/**
+ * Restore an estimate version — overwrites current working data with snapshot data.
+ * Does NOT modify the version itself. Creates a new working copy from the snapshot.
+ * @param {string} projectId
+ * @param {string} versionId
+ * @returns {Promise<void>}
+ */
+export async function restoreEstimateVersion(projectId, versionId) {
+  const version = await getEstimateVersion(projectId, versionId);
+  if (!version) throw new Error(`Estimate version not found: ${versionId}`);
+
+  // Clear current estimate data for this project
+  for (const prefix of ESTIMATE_KEY_PREFIXES) {
+    const key = `${prefix}_${projectId}`;
+    try {
+      await deleteRecord('estimates', key);
+    } catch (_e) { /* ignore if not found */ }
+  }
+
+  // Write snapshot data back
+  for (const [_prefix, record] of Object.entries(version.data)) {
+    await putRecord('estimates', record);
+  }
+}
+
 /**
  * Append an audit log event.
  * @param {string} action

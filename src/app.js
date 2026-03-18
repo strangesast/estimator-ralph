@@ -298,6 +298,17 @@ import {
   CO_STATUSES,
 } from './change-order.js';
 import {
+  createVersion,
+  listVersions,
+  getVersionDetail,
+  getVersionDataSummary,
+  getTypeLabel,
+} from './estimate-versions.js';
+import {
+  restoreEstimateVersion,
+  logAuditEvent,
+} from './db.js';
+import {
   getTaskData,
   getTaskMeta,
   computeAndSave as computeTasks,
@@ -637,6 +648,19 @@ async function renderProjectDetail(params) {
     renderProjectDashboard(projectId);
     return;
   }
+  if (subRoute === 'versions') {
+    renderProjectVersions(projectId);
+    return;
+  }
+  if (subRoute === 'version') {
+    const versionId = params && params[2];
+    if (versionId) {
+      renderVersionDetail(projectId, versionId);
+    } else {
+      renderProjectVersions(projectId);
+    }
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -685,6 +709,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/proposal" class="btn btn-secondary">Proposal</a>
       <a href="#/project/${escapeHtml(projectId)}/change-orders" class="btn btn-secondary">Change Orders</a>
       <a href="#/project/${escapeHtml(projectId)}/tasks" class="btn btn-secondary">Tasks</a>
+      <a href="#/project/${escapeHtml(projectId)}/versions" class="btn btn-secondary">Versions</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -5063,6 +5088,290 @@ async function renderProjectDashboard(projectId) {
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+    });
+  });
+}
+
+// --- Estimate Versions ---
+
+/**
+ * Render the version management view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectVersions(projectId) {
+  renderMain(`<h2 class="view-title">Loading versions...</h2>`);
+
+  const project = await getProject(projectId);
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const versions = await listVersions(projectId);
+
+  const versionRows = versions.map((v) => `
+    <tr>
+      <td><a href="#/project/${escapeHtml(projectId)}/version/${escapeHtml(v.versionId)}" class="ev-view-link" data-vid="${escapeHtml(v.versionId)}">${escapeHtml(v.versionName)}</a></td>
+      <td>${escapeHtml(v.author)}</td>
+      <td>${escapeHtml(formatDate(v.timestamp))}</td>
+      <td>${escapeHtml(v.changeSummary || '-')}</td>
+      <td>${v.dataKeyCount} data sets</td>
+      <td>${v.parentVersionId ? escapeHtml(v.parentVersionId.slice(0, 8)) + '...' : '<em>initial</em>'}</td>
+    </tr>
+  `).join('');
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Estimate Versions — ${escapeHtml(project.name)}</h2>
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="ev-create-btn">Create Version Snapshot</button>
+      <span class="text-muted" style="margin-left:var(--spacing-sm)">Working version is the current live estimate data.</span>
+    </div>
+    ${versions.length > 0 ? `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Version Name</th>
+            <th>Author</th>
+            <th>Created</th>
+            <th>Summary</th>
+            <th>Data</th>
+            <th>Parent</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${versionRows}
+        </tbody>
+      </table>
+    ` : `
+      <div class="empty-state">
+        <h3>No versions yet</h3>
+        <p>Create a version snapshot to capture the current estimate state.</p>
+      </div>
+    `}
+
+    <!-- Create version modal -->
+    <div id="ev-modal-overlay" class="modal-overlay" style="display:none">
+      <div class="modal" style="max-width:500px">
+        <h3>Create Version Snapshot</h3>
+        <p class="text-muted">This captures all current estimate data as an immutable snapshot.</p>
+        <form id="ev-create-form">
+          <div class="form-group">
+            <label for="ev-version-name">Version Name *</label>
+            <input type="text" id="ev-version-name" required placeholder="e.g. original bid, rebid 2-17-2025, VE option A">
+          </div>
+          <div class="form-group">
+            <label for="ev-author">Author</label>
+            <input type="text" id="ev-author" value="${escapeHtml(project.estimator || '')}" placeholder="Your name">
+          </div>
+          <div class="form-group">
+            <label for="ev-summary">Change Summary</label>
+            <textarea id="ev-summary" rows="3" placeholder="What changed since the last version?"></textarea>
+          </div>
+          <div class="form-group" style="margin-top:var(--spacing-sm)">
+            <strong>Catalog Pins:</strong>
+            <table class="detail-table" style="margin-top:var(--spacing-xs)">
+              <tr><td>Cost Codes</td><td>${project.costCodeVersionId ? escapeHtml(project.costCodeVersionId.slice(0, 8)) + '...' : 'Not set'}</td></tr>
+              <tr><td>Material Codes</td><td>${project.materialCodeVersionId ? escapeHtml(project.materialCodeVersionId.slice(0, 8)) + '...' : 'Not set'}</td></tr>
+              <tr><td>Wage Table</td><td>${project.wageVersionId ? escapeHtml(project.wageVersionId.slice(0, 8)) + '...' : 'Not set'}</td></tr>
+            </table>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Create Snapshot</button>
+            <button type="button" class="btn btn-secondary" id="ev-cancel-btn">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `);
+
+  // Create version modal handlers
+  const createBtn = document.getElementById('ev-create-btn');
+  const modal = document.getElementById('ev-modal-overlay');
+  const cancelBtn = document.getElementById('ev-cancel-btn');
+  const form = /** @type {HTMLFormElement|null} */ (document.getElementById('ev-create-form'));
+
+  if (createBtn && modal) {
+    createBtn.addEventListener('click', () => {
+      modal.style.display = 'flex';
+    });
+  }
+  if (cancelBtn && modal) {
+    cancelBtn.addEventListener('click', () => {
+      modal.style.display = 'none';
+    });
+  }
+
+  if (form && modal) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nameInput = /** @type {HTMLInputElement|null} */ (document.getElementById('ev-version-name'));
+      const authorInput = /** @type {HTMLInputElement|null} */ (document.getElementById('ev-author'));
+      const summaryInput = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('ev-summary'));
+      if (!nameInput || !nameInput.value.trim()) return;
+
+      const versionName = nameInput.value.trim();
+      const author = authorInput ? authorInput.value.trim() || 'system' : 'system';
+      const summary = summaryInput ? summaryInput.value.trim() : '';
+
+      try {
+        await createVersion(projectId, versionName, author, summary, {
+          costCodeVersionId: project.costCodeVersionId || null,
+          materialCodeVersionId: project.materialCodeVersionId || null,
+          wageVersionId: project.wageVersionId || null,
+        });
+        modal.style.display = 'none';
+        renderProjectVersions(projectId);
+      } catch (err) {
+        alert('Error creating version: ' + (err instanceof Error ? err.message : String(err)));
+      }
+    });
+  }
+}
+
+/**
+ * Render read-only detail view of a historical estimate version.
+ * @param {string} projectId
+ * @param {string} versionId
+ */
+async function renderVersionDetail(projectId, versionId) {
+  renderMain(`<h2 class="view-title">Loading version...</h2>`);
+
+  const project = await getProject(projectId);
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2></div>`);
+    return;
+  }
+
+  const version = await getVersionDetail(projectId, versionId);
+  if (!version) {
+    renderMain(`<div class="empty-state"><h2>Version not found</h2><p><a href="#/project/${escapeHtml(projectId)}/versions">Back to Versions</a></p></div>`);
+    return;
+  }
+
+  const dataSummary = await getVersionDataSummary(projectId, versionId);
+  const dataRows = dataSummary ? dataSummary.map((d) => `
+    <tr>
+      <td>${escapeHtml(getTypeLabel(d.type))}</td>
+      <td>${d.rowCount}</td>
+      <td><button class="btn btn-secondary btn-sm ev-preview-btn" data-type="${escapeHtml(d.type)}">Preview</button></td>
+    </tr>
+  `).join('') : '<tr><td colspan="3">No data</td></tr>';
+
+  const pins = version.catalogPins || {};
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}/versions" class="btn btn-secondary">&larr; Versions</a>
+      <h2 class="view-title">${escapeHtml(version.versionName)}</h2>
+      <span class="version-badge">${escapeHtml(version.versionId.slice(0, 8))}...</span>
+      <span class="status-badge status-draft">read-only</span>
+    </div>
+
+    <div class="project-summary-grid" style="margin-bottom:var(--spacing-md)">
+      <div class="card">
+        <h3 class="card-title">Version Info</h3>
+        <table class="detail-table">
+          <tr><td class="detail-label">Author</td><td>${escapeHtml(version.author || '-')}</td></tr>
+          <tr><td class="detail-label">Created</td><td>${escapeHtml(formatDate(version.timestamp))}</td></tr>
+          <tr><td class="detail-label">Summary</td><td>${escapeHtml(version.changeSummary || '-')}</td></tr>
+          <tr><td class="detail-label">Parent Version</td><td>${version.parentVersionId ? escapeHtml(version.parentVersionId.slice(0, 8)) + '...' : '<em>initial</em>'}</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h3 class="card-title">Catalog Pins</h3>
+        <table class="detail-table">
+          <tr><td class="detail-label">Cost Codes</td><td>${pins.costCodeVersionId ? escapeHtml(String(pins.costCodeVersionId).slice(0, 8)) + '...' : 'Not set'}</td></tr>
+          <tr><td class="detail-label">Material Codes</td><td>${pins.materialCodeVersionId ? escapeHtml(String(pins.materialCodeVersionId).slice(0, 8)) + '...' : 'Not set'}</td></tr>
+          <tr><td class="detail-label">Wage Table</td><td>${pins.wageVersionId ? escapeHtml(String(pins.wageVersionId).slice(0, 8)) + '...' : 'Not set'}</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="ev-restore-btn">Restore This Version</button>
+      <span class="text-muted" style="margin-left:var(--spacing-sm)">Overwrites current working data with this snapshot.</span>
+    </div>
+
+    <h3>Snapshot Data</h3>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Data Type</th>
+          <th>Rows</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${dataRows}
+      </tbody>
+    </table>
+
+    <div id="ev-preview-container" style="margin-top:var(--spacing-md)"></div>
+  `);
+
+  // Restore button
+  const restoreBtn = document.getElementById('ev-restore-btn');
+  if (restoreBtn) {
+    restoreBtn.addEventListener('click', async () => {
+      if (!confirm(`Restore version "${version.versionName}"? This will overwrite all current working estimate data.`)) return;
+      try {
+        await restoreEstimateVersion(projectId, versionId);
+        await logAuditEvent(
+          'restore_version',
+          'estimate_version',
+          projectId,
+          versionId,
+          version.author || 'system',
+          { versionName: version.versionName }
+        );
+        alert('Version restored successfully. Working data has been updated.');
+        renderVersionDetail(projectId, versionId);
+      } catch (err) {
+        alert('Error restoring version: ' + (err instanceof Error ? err.message : String(err)));
+      }
+    });
+  }
+
+  // Preview buttons
+  document.querySelectorAll('.ev-preview-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const type = btn.getAttribute('data-type') || '';
+      const container = document.getElementById('ev-preview-container');
+      if (!container || !version.data[type]) return;
+
+      const record = version.data[type];
+      const data = record.data;
+      if (!Array.isArray(data) || data.length === 0) {
+        container.innerHTML = `<div class="card"><p>No row data for ${escapeHtml(getTypeLabel(type))}.</p></div>`;
+        return;
+      }
+
+      // Show first 50 rows in a simple table
+      const cols = Object.keys(data[0]);
+      const previewRows = data.slice(0, 50);
+      const headerCells = cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
+      const bodyRows = previewRows.map((row) => {
+        const cells = cols.map((c) => {
+          const val = /** @type {Record<string, any>} */ (row)[c];
+          return `<td>${escapeHtml(val != null ? String(val) : '')}</td>`;
+        }).join('');
+        return `<tr>${cells}</tr>`;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="card">
+          <h3 class="card-title">${escapeHtml(getTypeLabel(type))} — Preview (first ${previewRows.length} of ${data.length} rows)</h3>
+          <div style="overflow-x:auto;max-height:400px;overflow-y:auto">
+            <table class="data-table">
+              <thead><tr>${headerCells}</tr></thead>
+              <tbody>${bodyRows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
     });
   });
 }
