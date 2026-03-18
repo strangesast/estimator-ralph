@@ -14,6 +14,7 @@ import {
   logAuditEvent,
   generateId,
 } from './db.js';
+import { getAllTemplates, applyTemplate, cloneProject } from './estimate-templates.js';
 
 // ===== Types =====
 
@@ -336,13 +337,152 @@ async function deleteProject(project, container) {
 // ===== Create Project Modal =====
 
 /**
- * Show the create project modal.
+ * Show the create project modal with mode selection (blank, template, clone).
  * @param {HTMLElement} container
  */
-function showCreateProjectModal(container) {
-  const overlay = el('div', { className: 'modal-overlay' });
+async function showCreateProjectModal(container) {
+  const templates = await getAllTemplates();
+  const existingProjects = /** @type {Array<{id: string, name: string}>} */ (
+    await getAllRecords(STORES.projects)
+  );
+  const allVersions = /** @type {Array<{id: string, projectId: string, version: string, name: string, status: string}>} */ (
+    await getAllRecords(STORES.estimateVersions)
+  );
 
+  const overlay = el('div', { className: 'modal-overlay' });
   const close = () => overlay.remove();
+
+  /** @type {'blank'|'template'|'clone'} */
+  let currentMode = 'blank';
+
+  // Mode-specific sections container
+  const modeSection = el('div', { id: 'proj-mode-section' });
+
+  /**
+   * Build mode tab buttons.
+   * @returns {HTMLElement}
+   */
+  function buildModeTabs() {
+    /** @param {'blank'|'template'|'clone'} mode */
+    function setMode(mode) {
+      currentMode = mode;
+      document.querySelectorAll('.proj-mode-tab').forEach((tab) => {
+        /** @type {HTMLElement} */ (tab).classList.toggle('proj-mode-tab--active', tab.getAttribute('data-mode') === mode);
+      });
+      renderModeSection();
+    }
+
+    return el('div', { className: 'proj-mode-tabs' },
+      el('button', {
+        className: 'proj-mode-tab proj-mode-tab--active',
+        dataset: { mode: 'blank' },
+        onClick: () => setMode('blank'),
+      }, 'Blank Project'),
+      el('button', {
+        className: 'proj-mode-tab',
+        dataset: { mode: 'template' },
+        onClick: () => setMode('template'),
+      }, 'From Template'),
+      el('button', {
+        className: 'proj-mode-tab',
+        dataset: { mode: 'clone' },
+        onClick: () => setMode('clone'),
+      }, 'Clone Existing'),
+    );
+  }
+
+  /** Render the mode-specific section */
+  function renderModeSection() {
+    modeSection.innerHTML = '';
+    if (currentMode === 'template') {
+      if (templates.length === 0) {
+        modeSection.appendChild(
+          el('div', { className: 'alert alert--info', style: { marginBottom: 'var(--space-md)' } },
+            'No templates available. Create a template from a finalized estimate first.',
+          ),
+        );
+        return;
+      }
+      const tplSelect = /** @type {HTMLSelectElement} */ (document.createElement('select'));
+      tplSelect.className = 'form-input';
+      tplSelect.id = 'proj-template';
+      for (const t of templates) {
+        const opt = /** @type {HTMLOptionElement} */ (document.createElement('option'));
+        opt.value = t.id;
+        const tags = (t.tags || []).join(', ');
+        opt.textContent = `${t.name}${tags ? ' (' + tags + ')' : ''}`;
+        tplSelect.appendChild(opt);
+      }
+      modeSection.appendChild(
+        el('div', { className: 'form-group' },
+          el('label', { className: 'form-label', for: 'proj-template' }, 'Select Template'),
+          tplSelect,
+          el('p', { className: 'form-hint' }, 'Template pre-populates scopes and calculation configs. All values remain editable.'),
+        ),
+      );
+    } else if (currentMode === 'clone') {
+      if (existingProjects.length === 0) {
+        modeSection.appendChild(
+          el('div', { className: 'alert alert--info', style: { marginBottom: 'var(--space-md)' } },
+            'No existing projects to clone from.',
+          ),
+        );
+        return;
+      }
+      const cloneProjSelect = /** @type {HTMLSelectElement} */ (document.createElement('select'));
+      cloneProjSelect.className = 'form-input';
+      cloneProjSelect.id = 'proj-clone-source';
+      for (const p of existingProjects) {
+        const opt = /** @type {HTMLOptionElement} */ (document.createElement('option'));
+        opt.value = p.id;
+        opt.textContent = p.name;
+        cloneProjSelect.appendChild(opt);
+      }
+
+      const cloneVersionSelect = /** @type {HTMLSelectElement} */ (document.createElement('select'));
+      cloneVersionSelect.className = 'form-input';
+      cloneVersionSelect.id = 'proj-clone-version';
+
+      /** @param {string} projectId */
+      function updateCloneVersions(projectId) {
+        cloneVersionSelect.innerHTML = '';
+        const pVersions = allVersions
+          .filter((v) => v.projectId === projectId)
+          .sort((a, b) => (a.version > b.version ? -1 : 1));
+        for (const v of pVersions) {
+          const opt = /** @type {HTMLOptionElement} */ (document.createElement('option'));
+          opt.value = v.id;
+          opt.textContent = `v${v.version} \u2014 ${v.name || v.status}`;
+          cloneVersionSelect.appendChild(opt);
+        }
+      }
+
+      if (existingProjects.length > 0) {
+        updateCloneVersions(existingProjects[0].id);
+      }
+      cloneProjSelect.addEventListener('change', () => updateCloneVersions(cloneProjSelect.value));
+
+      modeSection.appendChild(
+        el('div', { className: 'form-row' },
+          el('div', { className: 'form-group' },
+            el('label', { className: 'form-label', for: 'proj-clone-source' }, 'Clone From Project'),
+            cloneProjSelect,
+          ),
+          el('div', { className: 'form-group' },
+            el('label', { className: 'form-label', for: 'proj-clone-version' }, 'Version'),
+            cloneVersionSelect,
+          ),
+        ),
+      );
+      modeSection.appendChild(
+        el('p', { className: 'form-hint', style: { marginBottom: 'var(--space-md)' } },
+          'Clone copies all data (scopes, calculations, line items, rates) into a new project. All values remain editable.',
+        ),
+      );
+    }
+  }
+
+  renderModeSection();
 
   const modal = el('div', { className: 'modal' },
     el('div', { className: 'modal__header' },
@@ -350,6 +490,8 @@ function showCreateProjectModal(container) {
       el('button', { className: 'modal__close', onClick: close }, '\u00d7'),
     ),
     el('div', { className: 'modal__body' },
+      buildModeTabs(),
+      modeSection,
       el('div', { className: 'form-row' },
         el('div', { className: 'form-group' },
           el('label', { className: 'form-label', for: 'proj-name' }, 'Project Name *'),
@@ -383,7 +525,8 @@ function showCreateProjectModal(container) {
       el('button', { className: 'btn btn--secondary', onClick: close }, 'Cancel'),
       el('button', {
         className: 'btn btn--primary',
-        onClick: () => handleCreateProject(container, overlay),
+        id: 'proj-create-btn',
+        onClick: () => handleCreateProject(container, overlay, currentMode),
       }, 'Create Project'),
     ),
   );
@@ -400,8 +543,9 @@ function showCreateProjectModal(container) {
  * Handle project creation from the modal form.
  * @param {HTMLElement} container
  * @param {HTMLElement} overlay
+ * @param {'blank'|'template'|'clone'} mode
  */
-async function handleCreateProject(container, overlay) {
+async function handleCreateProject(container, overlay, mode) {
   const name = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-name'))?.value.trim() || '';
   const company = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-company'))?.value.trim() || '';
   const bidDate = /** @type {HTMLInputElement|null} */ (document.getElementById('proj-bid-date'))?.value || '';
@@ -414,35 +558,63 @@ async function handleCreateProject(container, overlay) {
     return;
   }
 
-  // Pin current catalog versions
-  const pinnedVersions = await pinCurrentCatalogVersions();
+  const btn = document.getElementById('proj-create-btn');
+  if (btn) {
+    btn.setAttribute('disabled', 'true');
+    btn.textContent = 'Creating...';
+  }
 
-  // Create project
-  const project = /** @type {Project} */ (await putRecord(STORES.projects, {
-    name,
-    company,
-    bid_date: bidDate,
-    estimator,
-    address,
-    division,
-    status: 'draft',
-    pinned_catalog_versions: pinnedVersions,
-  }));
+  try {
+    if (mode === 'clone') {
+      const sourceProjectId = /** @type {HTMLSelectElement|null} */ (document.getElementById('proj-clone-source'))?.value || '';
+      const sourceVersionId = /** @type {HTMLSelectElement|null} */ (document.getElementById('proj-clone-version'))?.value || '';
+      if (!sourceProjectId || !sourceVersionId) {
+        alert('Please select a source project and version to clone.');
+        if (btn) { btn.removeAttribute('disabled'); btn.textContent = 'Create Project'; }
+        return;
+      }
+      const newProjectId = await cloneProject(sourceProjectId, sourceVersionId, name, estimator, company, bidDate, address, division);
+      overlay.remove();
+      window.location.hash = `#/project/${newProjectId}/overview`;
+      return;
+    }
 
-  // Create initial estimate version
-  const estimate = await createInitialEstimate(project.id);
+    // Blank or template mode — create project first
+    const pinnedVersions = await pinCurrentCatalogVersions();
+    const project = /** @type {Project} */ (await putRecord(STORES.projects, {
+      name,
+      company,
+      bid_date: bidDate,
+      estimator,
+      address,
+      division,
+      status: 'draft',
+      pinned_catalog_versions: pinnedVersions,
+    }));
 
-  // Log audit event
-  await logAuditEvent('created', 'projects', project.id, estimate.id, estimator || 'system', {
-    name,
-    version: '0.1',
-    pinned_catalog_versions: pinnedVersions,
-  });
+    const estimate = await createInitialEstimate(project.id);
 
-  overlay.remove();
+    await logAuditEvent('created', 'projects', project.id, estimate.id, estimator || 'system', {
+      name,
+      version: '0.1',
+      pinned_catalog_versions: pinnedVersions,
+      mode,
+    });
 
-  // Navigate to project overview
-  window.location.hash = `#/project/${project.id}/overview`;
+    // Apply template if selected
+    if (mode === 'template') {
+      const templateId = /** @type {HTMLSelectElement|null} */ (document.getElementById('proj-template'))?.value || '';
+      if (templateId) {
+        await applyTemplate(project.id, templateId);
+      }
+    }
+
+    overlay.remove();
+    window.location.hash = `#/project/${project.id}/overview`;
+  } catch (/** @type {any} */ err) {
+    alert(`Error creating project: ${err.message || 'Unknown error'}`);
+    if (btn) { btn.removeAttribute('disabled'); btn.textContent = 'Create Project'; }
+  }
 }
 
 // ===== Project Overview =====

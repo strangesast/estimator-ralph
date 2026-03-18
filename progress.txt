@@ -81,6 +81,10 @@
 - `changeOrders` store (DB_VERSION 8) stores CO records with embedded `modifications[]` array
 - CO modifications are embedded in the change order record, not stored separately — simpler than separate store
 - Audit log route: `#/audit-log` — `renderAuditLog()` from `audit-log.js`; under `tools` section in sidebar
+- Estimate templates route: `#/estimate-templates` — `renderEstimateTemplates()` from `estimate-templates.js`; under `tools` section in sidebar
+- `estimateTemplates` store (DB_VERSION 9) stores reusable estimate templates with `templateData` (scopes, calcs, catalog pins)
+- `createEstimateTemplate()` / `applyTemplate()` / `cloneProject()` from `estimate-templates.js`
+- Project creation supports 3 modes: blank, from template, clone — mode tabs in create modal via `.proj-mode-tab` CSS
 
 ---
 
@@ -398,4 +402,15 @@
   - `auditLog` store has indexes on `['entityType', 'entityId']` and `createdAt` (created in db.js onupgradeneeded)
   - Scoped views filter by entity type sets: CATALOG_ENTITY_TYPES vs ESTIMATE_ENTITY_TYPES
   - Events sorted newest-first by `createdAt` timestamp
+---
+
+## 2026-03-18 - US-026
+- What was implemented: Estimate templates and cloning module — create reusable templates from finalized estimates, start new projects from template or clone. Features: `estimateTemplates` store (DB_VERSION 9), template CRUD at `#/estimate-templates` with name/description/tags/source project+version, create template modal, template detail view, delete with confirmation. Project creation modal updated with 3-mode tabs (Blank/From Template/Clone Existing). "Save as Template" button added to each version row on estimate versions page. Template application pre-populates scope selections and active calculations. Clone copies all data (scopes, calcs, line items, overhead/profit, revenue pricing) into a new project with fresh IDs. All pre-populated values remain fully editable.
+- Files changed: src/estimate-templates.js (new), src/db.js (DB_VERSION 9, estimateTemplates store), src/app.js (route wiring + import), src/projects.js (3-mode create modal, imports), src/estimate-versions.js (Save as Template button + modal), src/styles.css (et-*, proj-mode-* CSS classes)
+- **Learnings for future iterations:**
+  - Template captures scope structure + calc configs but NOT line items (computed) or overhead/profit rates (job-specific)
+  - Clone copies ALL data including line items and rates — full project duplication
+  - `applyTemplate()` maps scope definitions to new scope selection IDs for calculation linking
+  - Mode tabs in create modal use `.proj-mode-tab` with `--active` modifier; section content dynamically re-rendered on tab switch
+  - DB version bumped to 9 for new estimateTemplates store
 ---

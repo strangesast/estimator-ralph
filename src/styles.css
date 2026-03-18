@@ -4404,3 +4404,48 @@ select.form-input {
   font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
 }
+
+/* ===== Estimate Templates (et-*) ===== */
+
+.et-table__row { cursor: default; }
+.et-name-cell { font-weight: 600; }
+.et-desc-cell { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== Project Mode Tabs (proj-mode-*) ===== */
+
+.proj-mode-tabs {
+  display: flex;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-lg);
+  border-bottom: 2px solid var(--color-border);
+  padding-bottom: var(--space-xs);
+}
+
+.proj-mode-tab {
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: background 0.15s, color 0.15s;
+}
+
+.proj-mode-tab:hover {
+  background: var(--color-bg-hover);
+}
+
+.proj-mode-tab--active {
+  background: var(--color-primary);
+  color: #fff;
+  border-color: var(--color-primary);
+}
+
+.form-hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  margin-top: var(--space-xs);
+}

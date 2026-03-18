@@ -23,6 +23,7 @@ import { renderCatalogUpgrade } from './catalog-upgrade.js';
 import { renderProposal } from './proposal.js';
 import { renderChangeOrders } from './change-orders.js';
 import { renderAuditLog } from './audit-log.js';
+import { renderEstimateTemplates } from './estimate-templates.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -48,6 +49,7 @@ const routes = [
   { path: 'cost-codes',  label: 'Cost Codes',             section: 'catalogs', render: renderCostCodes },
   { path: 'materials',   label: 'Material Codes',         section: 'catalogs', render: renderMaterialCodes },
   { path: 'wages',       label: 'Wage Calculator',        section: 'catalogs', render: renderWageRates },
+  { path: 'estimate-templates', label: 'Estimate Templates', section: 'tools', render: renderEstimateTemplates },
   { path: 'audit-log',   label: 'Audit Log',              section: 'tools',    render: renderAuditLog },
 ];
 

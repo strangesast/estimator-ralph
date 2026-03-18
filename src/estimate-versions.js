@@ -19,6 +19,7 @@ import {
   renderDiffResult,
 } from './version-diff.js';
 import { hasAvailableUpgrades } from './catalog-upgrade.js';
+import { createEstimateTemplate } from './estimate-templates.js';
 
 // ===== Types =====
 
@@ -383,6 +384,11 @@ function renderVersionRow(version, container, projectId) {
         style: { marginLeft: 'var(--space-xs)' },
         onClick: () => showRecomputeModal(container, projectId, version),
       }, 'Recompute'),
+      el('button', {
+        className: 'btn btn--sm btn--secondary',
+        style: { marginLeft: 'var(--space-xs)' },
+        onClick: () => showSaveAsTemplateModal(container, projectId, version),
+      }, 'Save as Template'),
     ),
   );
 }
@@ -742,6 +748,89 @@ async function showRecomputeModal(container, projectId, version) {
       ),
     );
   }
+}
+
+// ===== Save as Template Modal =====
+
+/**
+ * Show a modal to save a version as a reusable estimate template.
+ * @param {HTMLElement} container
+ * @param {string} projectId
+ * @param {EstimateVersion} version
+ */
+async function showSaveAsTemplateModal(container, projectId, version) {
+  const project = await getRecord(STORES.projects, projectId);
+  const overlay = el('div', { className: 'modal-overlay' });
+  const close = () => overlay.remove();
+
+  const modal = el('div', { className: 'modal' },
+    el('div', { className: 'modal__header' },
+      el('h2', { className: 'modal__title' }, 'Save as Estimate Template'),
+      el('button', { className: 'modal__close', onClick: close }, '\u00d7'),
+    ),
+    el('div', { className: 'modal__body' },
+      el('p', { style: { marginBottom: 'var(--space-md)', color: 'var(--color-text-secondary)' } },
+        `Create a reusable template from v${version.version}${version.name ? ' \u2014 ' + version.name : ''}. The template captures scope structure, calculation configurations, and catalog pins.`,
+      ),
+      el('div', { className: 'form-group' },
+        el('label', { className: 'form-label', for: 'sat-name' }, 'Template Name *'),
+        el('input', {
+          className: 'form-input', id: 'sat-name', type: 'text',
+          placeholder: 'e.g. Office Renovation Standard',
+          value: project ? `${project.name} Template` : '',
+        }),
+      ),
+      el('div', { className: 'form-group' },
+        el('label', { className: 'form-label', for: 'sat-desc' }, 'Description'),
+        el('textarea', {
+          className: 'form-input', id: 'sat-desc', rows: '2',
+          placeholder: 'Brief description of when to use this template...',
+        }),
+      ),
+      el('div', { className: 'form-group' },
+        el('label', { className: 'form-label', for: 'sat-tags' }, 'Tags (comma-separated)'),
+        el('input', {
+          className: 'form-input', id: 'sat-tags', type: 'text',
+          placeholder: 'e.g. office, renovation, interior',
+        }),
+      ),
+    ),
+    el('div', { className: 'modal__footer' },
+      el('button', { className: 'btn btn--secondary', onClick: close }, 'Cancel'),
+      el('button', {
+        className: 'btn btn--primary',
+        id: 'sat-save-btn',
+        onClick: async () => {
+          const nameVal = /** @type {HTMLInputElement|null} */ (document.getElementById('sat-name'))?.value.trim() || '';
+          const descVal = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('sat-desc'))?.value.trim() || '';
+          const tagsVal = /** @type {HTMLInputElement|null} */ (document.getElementById('sat-tags'))?.value.trim() || '';
+
+          if (!nameVal) { alert('Template name is required.'); return; }
+
+          const tags = tagsVal ? tagsVal.split(',').map((t) => t.trim()).filter(Boolean) : [];
+          const author = project ? project.estimator || '' : '';
+
+          const btn = document.getElementById('sat-save-btn');
+          if (btn) { btn.setAttribute('disabled', 'true'); btn.textContent = 'Saving...'; }
+
+          try {
+            await createEstimateTemplate(projectId, version.id, nameVal, descVal, tags, author);
+            close();
+            alert('Template saved successfully! Find it under Tools > Estimate Templates.');
+          } catch (/** @type {any} */ err) {
+            alert(`Error saving template: ${err.message || 'Unknown error'}`);
+            if (btn) { btn.removeAttribute('disabled'); btn.textContent = 'Save Template'; }
+          }
+        },
+      }, 'Save Template'),
+    ),
+  );
+
+  overlay.appendChild(modal);
+  container.appendChild(overlay);
+
+  const nameInput = document.getElementById('sat-name');
+  if (nameInput) nameInput.focus();
 }
 
 // ===== Compare Versions Modal =====
