@@ -974,3 +974,46 @@ body {
 .dashboard-breakdown-table tr.totals-row td {
   padding-top: var(--spacing-md);
 }
+
+/* Audit log action badges */
+.action-badge {
+  display: inline-block;
+  padding: 1px var(--spacing-xs);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.action-badge.action-create,
+.action-badge.action-create_version {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.action-badge.action-update,
+.action-badge.action-update_catalog,
+.action-badge.action-update_scopes,
+.action-badge.action-update_floor_estimating,
+.action-badge.action-update_floor_qty_calc {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.action-badge.action-delete {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.action-badge.action-import_item_cost,
+.action-badge.action-import_construct_connect {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.action-badge.action-export_item_cost,
+.action-badge.action-export_construct_connect {
+  background: #ede9fe;
+  color: #5b21b6;
+}

@@ -3,7 +3,7 @@
  * Hash-based router swaps views in the main content area.
  */
 
-import { openDatabase, getRecord } from './db.js';
+import { openDatabase, getRecord, getAllRecords } from './db.js';
 
 const ESTIMATES_STORE = 'estimates';
 import { renderMain, buildTable, escapeHtml, formatDate } from './ui.js';
@@ -667,6 +667,10 @@ async function renderProjectDetail(params) {
     renderVersionDiff(projectId);
     return;
   }
+  if (subRoute === 'audit') {
+    renderAuditLog(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -716,6 +720,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/change-orders" class="btn btn-secondary">Change Orders</a>
       <a href="#/project/${escapeHtml(projectId)}/tasks" class="btn btn-secondary">Tasks</a>
       <a href="#/project/${escapeHtml(projectId)}/versions" class="btn btn-secondary">Versions</a>
+      <a href="#/project/${escapeHtml(projectId)}/audit" class="btn btn-secondary">Audit Log</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -4121,15 +4126,190 @@ function setupScopeListeners(projectId, scopes) {
   });
 }
 
-function renderAuditLog() {
+/**
+ * Render the audit log view with filters.
+ * @param {string|string[]} [scopeEntityIdOrParams] - optional project ID to scope audit trail, or route params array
+ */
+async function renderAuditLog(scopeEntityIdOrParams) {
+  // When called from the route table, scopeEntityIdOrParams is an array; from project sub-route, it's a string
+  const scopeEntityId = typeof scopeEntityIdOrParams === 'string' ? scopeEntityIdOrParams : undefined;
+  renderMain(`<h2 class="view-title">Loading Audit Log...</h2>`);
+
+  const allEvents = await getAllRecords('audit_log');
+  // Sort newest first
+  allEvents.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+
+  // Collect unique values for filter dropdowns
+  const users = /** @type {Set<string>} */ (new Set());
+  const actions = /** @type {Set<string>} */ (new Set());
+  const entityTypes = /** @type {Set<string>} */ (new Set());
+  for (const ev of allEvents) {
+    if (ev.userId) users.add(ev.userId);
+    if (ev.action) actions.add(ev.action);
+    if (ev.entityType) entityTypes.add(ev.entityType);
+  }
+
+  const scopeLabel = scopeEntityId ? ` (Project)` : ' (All)';
+  const backLink = scopeEntityId
+    ? `<a href="#/project/${escapeHtml(scopeEntityId)}" class="btn btn-secondary">&larr; Back to Project</a>`
+    : '';
+
+  const userOptions = [...users].sort().map((u) => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
+  const actionOptions = [...actions].sort().map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
+  const entityTypeOptions = [...entityTypes].sort().map((e) => `<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`).join('');
+
   renderMain(`
-    <h2 class="view-title">Audit Log</h2>
-    <div class="card">
-      <div class="empty-state">
-        <p>No audit events recorded yet.</p>
+    <div class="view-header">
+      ${backLink}
+      <h2 class="view-title">Audit Log${scopeLabel}</h2>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <div class="toolbar" style="display:flex;gap:var(--spacing-sm);flex-wrap:wrap;align-items:flex-end">
+        <label style="display:flex;flex-direction:column;font-size:0.85rem">
+          Date From
+          <input type="date" id="audit-date-from" class="form-control" style="width:160px">
+        </label>
+        <label style="display:flex;flex-direction:column;font-size:0.85rem">
+          Date To
+          <input type="date" id="audit-date-to" class="form-control" style="width:160px">
+        </label>
+        <label style="display:flex;flex-direction:column;font-size:0.85rem">
+          User
+          <select id="audit-filter-user" class="form-control" style="width:150px">
+            <option value="">All Users</option>
+            ${userOptions}
+          </select>
+        </label>
+        <label style="display:flex;flex-direction:column;font-size:0.85rem">
+          Action
+          <select id="audit-filter-action" class="form-control" style="width:180px">
+            <option value="">All Actions</option>
+            ${actionOptions}
+          </select>
+        </label>
+        <label style="display:flex;flex-direction:column;font-size:0.85rem">
+          Entity Type
+          <select id="audit-filter-entity" class="form-control" style="width:180px">
+            <option value="">All Entities</option>
+            ${entityTypeOptions}
+          </select>
+        </label>
+        <button class="btn btn-primary" id="audit-apply-filters">Apply Filters</button>
+        <button class="btn btn-secondary" id="audit-clear-filters">Clear</button>
       </div>
     </div>
+    <div class="card">
+      <div id="audit-result-count" style="margin-bottom:var(--spacing-sm);font-size:0.85rem;color:var(--color-text-muted)"></div>
+      <div id="audit-table-container"></div>
+    </div>
   `);
+
+  /**
+   * @param {Record<string, any>[]} events
+   */
+  function renderAuditTable(events) {
+    const countEl = document.getElementById('audit-result-count');
+    const container = document.getElementById('audit-table-container');
+    if (!container || !countEl) return;
+
+    countEl.textContent = `${events.length} event${events.length !== 1 ? 's' : ''} found`;
+
+    if (events.length === 0) {
+      container.innerHTML = '<div class="empty-state">No audit events match the current filters.</div>';
+      return;
+    }
+
+    const rows = events.map((ev) => {
+      const diffStr = ev.diff ? JSON.stringify(ev.diff) : '';
+      const truncDiff = diffStr.length > 120 ? diffStr.slice(0, 120) + '...' : diffStr;
+      return `<tr>
+        <td style="white-space:nowrap">${escapeHtml(formatDate(ev.timestamp || ''))}</td>
+        <td>${escapeHtml(ev.userId || '-')}</td>
+        <td><span class="action-badge action-${escapeHtml(ev.action || '')}">${escapeHtml(ev.action || '-')}</span></td>
+        <td>${escapeHtml(ev.entityType || '-')}</td>
+        <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(ev.entityId || '')}">${escapeHtml(ev.entityId ? ev.entityId.slice(0, 12) + (ev.entityId.length > 12 ? '...' : '') : '-')}</td>
+        <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(ev.versionId || '')}">${escapeHtml(ev.versionId ? ev.versionId.slice(0, 10) + (ev.versionId.length > 10 ? '...' : '') : '-')}</td>
+        <td style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8rem;color:var(--color-text-muted)" title="${escapeHtml(diffStr)}">${escapeHtml(truncDiff || '-')}</td>
+      </tr>`;
+    });
+
+    container.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>User</th>
+            <th>Action</th>
+            <th>Entity Type</th>
+            <th>Entity ID</th>
+            <th>Version</th>
+            <th>Changes</th>
+          </tr>
+        </thead>
+        <tbody>${rows.join('')}</tbody>
+      </table>
+    `;
+  }
+
+  function getFilteredEvents() {
+    const dateFrom = /** @type {HTMLInputElement|null} */ (document.getElementById('audit-date-from'));
+    const dateTo = /** @type {HTMLInputElement|null} */ (document.getElementById('audit-date-to'));
+    const filterUser = /** @type {HTMLSelectElement|null} */ (document.getElementById('audit-filter-user'));
+    const filterAction = /** @type {HTMLSelectElement|null} */ (document.getElementById('audit-filter-action'));
+    const filterEntity = /** @type {HTMLSelectElement|null} */ (document.getElementById('audit-filter-entity'));
+
+    const fromVal = dateFrom ? dateFrom.value : '';
+    const toVal = dateTo ? dateTo.value : '';
+    const userVal = filterUser ? filterUser.value : '';
+    const actionVal = filterAction ? filterAction.value : '';
+    const entityVal = filterEntity ? filterEntity.value : '';
+
+    return allEvents.filter((ev) => {
+      // Scope filter: if viewing project-scoped, only show events for this entity
+      if (scopeEntityId && ev.entityId !== scopeEntityId) return false;
+
+      if (fromVal) {
+        const evDate = (ev.timestamp || '').slice(0, 10);
+        if (evDate < fromVal) return false;
+      }
+      if (toVal) {
+        const evDate = (ev.timestamp || '').slice(0, 10);
+        if (evDate > toVal) return false;
+      }
+      if (userVal && ev.userId !== userVal) return false;
+      if (actionVal && ev.action !== actionVal) return false;
+      if (entityVal && ev.entityType !== entityVal) return false;
+      return true;
+    });
+  }
+
+  // Initial render with scope filter applied
+  renderAuditTable(getFilteredEvents());
+
+  // Wire up filter buttons
+  const applyBtn = document.getElementById('audit-apply-filters');
+  if (applyBtn) {
+    applyBtn.addEventListener('click', () => {
+      renderAuditTable(getFilteredEvents());
+    });
+  }
+
+  const clearBtn = document.getElementById('audit-clear-filters');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      const dateFrom = /** @type {HTMLInputElement|null} */ (document.getElementById('audit-date-from'));
+      const dateTo = /** @type {HTMLInputElement|null} */ (document.getElementById('audit-date-to'));
+      const filterUser = /** @type {HTMLSelectElement|null} */ (document.getElementById('audit-filter-user'));
+      const filterAction = /** @type {HTMLSelectElement|null} */ (document.getElementById('audit-filter-action'));
+      const filterEntity = /** @type {HTMLSelectElement|null} */ (document.getElementById('audit-filter-entity'));
+      if (dateFrom) dateFrom.value = '';
+      if (dateTo) dateTo.value = '';
+      if (filterUser) filterUser.value = '';
+      if (filterAction) filterAction.value = '';
+      if (filterEntity) filterEntity.value = '';
+      renderAuditTable(getFilteredEvents());
+    });
+  }
 }
 
 // ─── Proposal ─────────────────────────────────────────────────────────────
