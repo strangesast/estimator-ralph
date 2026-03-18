@@ -44,6 +44,9 @@
 - Floor Qty Calc caches results by input hash; unchanged inputs return cached results instantly
 - `computeFloorQtyCalc()` is the main async API — returns `{rows, duration, cached}` after Worker completes
 - `mountFQCGrid()` renders virtualized grid for 96K+ rows with ROW_HEIGHT=32px, OVERSCAN=5
+- Consolidated L&M stored in `estimates` store keyed by `consolidatedlm_{projectId}` — aggregates via SUMIFS from MCE and ICS
+- Node ID convention for consolidated L&M: `clm.{rowIdx}.{field}` — uses sumifsNode for aggregation
+- `computeAndSave()` is the main API — computes from MCE + ICS data and persists; `getSummary()` returns totals
 
 ---
 
@@ -221,4 +224,17 @@
   - The `fqc-` prefix is used for floor qty calc element IDs and data-action attributes
   - `getRecord(ESTIMATES_STORE, key)` can be used directly in app.js to read cross-sheet data without dedicated getter functions
   - Floor Qty Calc data stored in `estimates` store keyed by `floorqtycalc_{projectId}`
+---
+
+## 2026-03-18 - US-016
+- What was implemented: Consolidated Labor & Material Quantity module (`src/consolidated-lm.js`) that aggregates quantities from Material Cost Entry and Item Cost with Setup into consolidated rows grouped by (accountingCode, costType). Implements SUMIFS-style aggregation for totalQuantity, totalExtendedCost, totalLaborHours, totalLaborCost. Engine dependency graph integration via sumifsNode for traceability. Summary function for totals. UI at `#/project/{id}/consolidated-lm` with summary card, data table, column toggle, recalculate button. Output feeds into downstream Labor & Material Cost (US-017) and Cost for Revenue Budget (US-020).
+- Files changed: src/consolidated-lm.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Aggregation modules follow same storage pattern: `estimates` store keyed by `{type}_{projectId}`
+  - SUMIFS aggregation pattern: group by key fields, sum numeric fields — use engine.js sumifsNode for graph traceability
+  - `computeAndSave()` is the public API pattern for compute-and-persist modules
+  - `getSummary()` provides quick totals without re-computation — useful for dashboard (US-030)
+  - The `clm-` prefix is used for consolidated L&M element IDs
+  - Consolidated L&M has no editable cells — it's fully computed from upstream data
+  - Falls back to Item Cost with Setup if Material Cost Entry has no data
 ---

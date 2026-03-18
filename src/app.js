@@ -132,6 +132,17 @@ import {
   FQC_KEY_COLUMNS,
   FQC_HEADERS,
 } from './floor-qty-calc.js';
+import {
+  getConsolidatedLMData,
+  getConsolidatedLMMeta,
+  computeAndSave as computeConsolidatedLM,
+  getSummary as getConsolidatedSummary,
+  getConsolidatedFormulaInfo,
+  CLM_COLUMNS,
+  CLM_KEY_COLUMNS,
+  CLM_HEADERS,
+  isNumeric as isClmNumeric,
+} from './consolidated-lm.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -406,6 +417,10 @@ async function renderProjectDetail(params) {
     renderProjectFloorQtyCalc(projectId);
     return;
   }
+  if (subRoute === 'consolidated-lm') {
+    renderProjectConsolidatedLM(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -442,6 +457,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/material-costs" class="btn btn-secondary">Material Cost Entry</a>
       <a href="#/project/${escapeHtml(projectId)}/floor-estimating" class="btn btn-secondary">Floor Estimating</a>
       <a href="#/project/${escapeHtml(projectId)}/floor-qty-calc" class="btn btn-secondary">Floor Qty Calc</a>
+      <a href="#/project/${escapeHtml(projectId)}/consolidated-lm" class="btn btn-secondary">Consolidated L&amp;M</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -1505,6 +1521,122 @@ async function renderProjectFloorQtyCalc(projectId) {
     toggleBtn.addEventListener('click', () => {
       fqcShowAll = !fqcShowAll;
       renderProjectFloorQtyCalc(projectId);
+    });
+  }
+}
+
+let clmShowAll = false;
+
+/**
+ * Render the Consolidated L&M Quantity view.
+ * @param {string} projectId
+ */
+async function renderProjectConsolidatedLM(projectId) {
+  renderMain(`<h2 class="view-title">Loading Consolidated L&amp;M Quantities...</h2>`);
+
+  const [project, costCodes, mceRows, icsRows] = await Promise.all([
+    getProject(projectId),
+    getCostCodes(),
+    getMaterialCostEntries(projectId),
+    getItemCostSetupData(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  // Check if we have source data
+  if (mceRows.length === 0 && icsRows.length === 0) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">Consolidated L&amp;M — ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No source data available</h3>
+        <p>Import Item Cost CSV data and/or set up Material Cost Entry to generate consolidated quantities.</p>
+      </div>
+    `);
+    return;
+  }
+
+  // Compute consolidated data
+  const rows = await computeConsolidatedLM(projectId, mceRows, icsRows, costCodes, 'user');
+  const summary = getConsolidatedSummary(rows);
+  const meta = await getConsolidatedLMMeta(projectId);
+
+  const columns = clmShowAll ? CLM_COLUMNS : CLM_KEY_COLUMNS;
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${rows.length} rows | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Build table
+  const headerCells = columns
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (CLM_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let bodyHtml = '';
+  for (const row of rows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = columns.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isClmNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isClmNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    bodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Consolidated L&amp;M — ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="clm-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="clm-toggle-cols">${clmShowAll ? 'Key Columns' : 'All Columns'}</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Total Extended Cost</td><td>$${summary.totalExtendedCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Total Labor Hours</td><td>${summary.totalLaborHours.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Total Labor Cost</td><td>$${summary.totalLaborCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Labor Rows</td><td>${summary.laborRows}</td></tr>
+        <tr><td class="detail-label">Material Rows</td><td>${summary.materialRows}</td></tr>
+        <tr><td class="detail-label">Other Rows</td><td>${summary.otherRows}</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Consolidated Quantities (${rows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${headerCells}</tr></thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `);
+
+  // Button handlers
+  const recalcBtn = document.getElementById('clm-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      renderProjectConsolidatedLM(projectId);
+    });
+  }
+
+  const toggleBtn = document.getElementById('clm-toggle-cols');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      clmShowAll = !clmShowAll;
+      renderProjectConsolidatedLM(projectId);
     });
   }
 }
