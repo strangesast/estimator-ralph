@@ -264,7 +264,7 @@
         "Typecheck passes"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "notes": "THIS IS THE KEY ARCHITECTURAL CHANGE. Instead of hardcoded JS modules per Excel sheet, cost calculations are defined by configurers as reusable templates. A configurer builds 'Gypsum Cladding' with formulas for BagsRequired, WastePercent, BagsWithWaste and line item rules that map those outputs to a 'Gypsum Bags (MATERIAL)' line item. Estimators then use this template within their scopes. How the formula logic is stored internally (closures, strings, trees, etc.) is an implementation detail \u2014 what matters is that configurers can build them in the UI and estimators get correct, explained outputs. The template builder should have inline guidance: 'Input formulas are what estimators fill in. Intermediate formulas are internal math. Output formulas become line item values or feed downstream calculations.' Each formula field should have a placeholder showing an example (e.g., 'SquareFeetage / CoveragePerBag'). Sample data includes 7+ pre-built templates so configurers can see working examples before building their own."
     },
     {

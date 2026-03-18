@@ -38,6 +38,10 @@
 - Expandable row pattern: module-scoped `Set` tracks expanded row IDs; re-render table on toggle
 - Accordion pattern: module-scoped `Set` for expanded categories; all expanded on first load; toggle re-renders list
 - Array fields in CSV: use pipe-delimited (|) format; in UI forms use comma-separated input with `parseCommaList()`
+- `evaluateAll()` catalogs parameter expects `{}` (empty object), NOT `[]` (empty array) — type is `Record<string, Record<string, any>[]>`
+- Template editor uses wider modal (max-width: 780px) via `.tpl-modal` class override
+- Formula rows use `data-field`/`data-idx` attributes for DOM readback; line item rules use `data-lfield`/`data-lidx`
+- `previewFormulas(formulas)` runs evaluateAll with default input values to show live calculation preview
 
 ---
 
@@ -129,4 +133,19 @@
   - `parseScopeCategory()` does case-insensitive matching against SCOPE_CATEGORIES array
   - Category chip colors reuse existing chip CSS classes via a mapping function (`categoryChipClass`)
   - Use `Record<string, string>` JSDoc annotation on map objects to avoid TS7053 index signature errors
+---
+
+## 2026-03-18 - US-008
+- What was implemented: Calculation templates module with configurer-defined cost rules — schema (name, description, version, is_active, applicable_scope_categories, formulas[], line_item_rules[]), formula schema (name, expression, classification, human_description, unit_of_measure, default_value, is_percent, source), line item rule schema (item_name, cost_code, account_group, item_type, source_record_field, constant_quantity, output_mappings), template builder UI at #/calculation-templates with formula editor and live preview, 8 sample templates (Gypsum Cladding, Metal Framing, Acoustical Ceilings, Interior Paint, Concrete Flatwork, Insulation Batt, Interior Demolition, Drywall Finishing), CSV import, add/edit/delete CRUD with immutable versioning
+- Files changed: src/calculation-templates.js (new), src/app.js (route wiring, path changed to calculation-templates), src/styles.css (tpl-card, tpl-modal, tpl-formula-row, tpl-line-item-row, tpl-preview-table styles)
+- **Learnings for future iterations:**
+  - Route path changed from `templates` to `calculation-templates` to match AC requirement for `#/calculation-templates`
+  - `evaluateAll()` catalogs param requires `{}` not `[]` — empty object, not empty array
+  - Template editor uses a wider modal (780px) since formula editing needs more horizontal space
+  - Formula rows use data attributes (`data-field`, `data-idx`) for DOM readback via `readFormulasFromDOM()`
+  - Line item rules reference formula names via select dropdowns for output mappings (quantity, unit_rate, waste_factor)
+  - Input formulas have expression set to '0' and use default_value for preview; intermediate/output formulas have real expressions
+  - Live preview runs `evaluateAll()` on every formula input change for real-time feedback
+  - Sample data: 8 templates covering material, labor, and equipment cost patterns across different trades
+  - Inner functions (renderFormulas, renderLineItemRules, etc.) are closures inside showTemplateEditor that share the working `formulas` and `lineItemRules` arrays
 ---
