@@ -906,6 +906,156 @@ select.form-input {
   font-size: var(--font-size-xs);
 }
 
+/* ===== Calculation Dependencies ===== */
+.dep-content {
+  margin-top: var(--space-md);
+}
+
+.dep-diagram-section {
+  margin-bottom: var(--space-lg);
+}
+
+.dep-diagram-section__title {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+}
+
+.dep-diagram-section__info {
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+  cursor: help;
+}
+
+.dep-diagram__svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-sm);
+}
+
+.dep-diagram__node-rect {
+  fill: var(--color-surface);
+  stroke: var(--color-primary);
+  stroke-width: 2;
+}
+
+.dep-diagram__node-title {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dep-diagram__node-sub {
+  fill: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.dep-diagram__edge {
+  stroke: var(--color-primary);
+  stroke-width: 2;
+  fill: none;
+}
+
+.dep-diagram__edge-label {
+  fill: var(--color-text-secondary);
+  font-size: 9px;
+  font-family: var(--font-mono);
+}
+
+.dep-diagram__empty {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  padding: var(--space-lg);
+  text-align: center;
+}
+
+.dep-diagram__legend {
+  display: flex;
+  gap: var(--space-lg);
+  align-items: center;
+  margin-top: var(--space-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.dep-diagram__legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.dep-diagram__legend-box {
+  display: inline-block;
+  width: 16px;
+  height: 12px;
+  border: 2px solid var(--color-primary);
+  border-radius: 3px;
+  background: var(--color-surface);
+}
+
+.dep-diagram__legend-arrow {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.dep-list-section {
+  margin-top: var(--space-lg);
+}
+
+.dep-list-section__title {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+}
+
+.dep-table {
+  width: 100%;
+  font-size: var(--font-size-sm);
+}
+
+.dep-table__formula {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--color-primary);
+}
+
+.dep-table__arrow {
+  text-align: center;
+  font-size: var(--font-size-lg);
+  color: var(--color-text-muted);
+}
+
+/* Dependency modal */
+.dep-modal {
+  max-width: 540px;
+}
+
+.dep-modal__hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-md);
+  line-height: 1.6;
+}
+
+.dep-modal__error {
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+  margin-bottom: var(--space-sm);
+  min-height: 1.4em;
+}
+
+.dep-modal__arrow-divider {
+  text-align: center;
+  padding: var(--space-sm) 0;
+  font-size: var(--font-size-md);
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
 /* ===== Utility ===== */
 .sr-only {
   position: absolute;

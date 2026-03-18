@@ -9,6 +9,7 @@ import { renderMaterialCodes } from './material-codes.js';
 import { renderWageRates } from './wage-rates.js';
 import { renderScopeDefinitions } from './scope-definitions.js';
 import { renderCalculationTemplates } from './calculation-templates.js';
+import { renderCalculationDependencies } from './calculation-dependencies.js';
 
 /**
  * @typedef {Object} Route
@@ -25,6 +26,7 @@ const routes = [
   { path: 'projects',    label: 'Projects',               section: 'main',     render: renderPlaceholder },
   { path: 'scope-definitions', label: 'Scope Definitions', section: 'main',     render: renderScopeDefinitions },
   { path: 'calculation-templates', label: 'Calculation Templates', section: 'main', render: renderCalculationTemplates },
+  { path: 'calculation-dependencies', label: 'Dependencies', section: 'main', render: renderCalculationDependencies },
   { path: 'cost-codes',  label: 'Cost Codes',             section: 'catalogs', render: renderCostCodes },
   { path: 'materials',   label: 'Material Codes',         section: 'catalogs', render: renderMaterialCodes },
   { path: 'wages',       label: 'Wage Calculator',        section: 'catalogs', render: renderWageRates },
