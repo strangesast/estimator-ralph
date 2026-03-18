@@ -402,3 +402,68 @@ body {
 .text-muted {
   color: var(--color-text-muted);
 }
+
+/* Virtualized grid */
+.vgrid-scroll {
+  overflow: auto;
+  position: relative;
+}
+
+.vgrid-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  table-layout: auto;
+}
+
+.vgrid-th {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  text-align: left;
+  border-bottom: 2px solid var(--color-border);
+  font-weight: 600;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  background: var(--color-bg);
+  z-index: 2;
+}
+
+.vgrid-td {
+  padding: 2px var(--spacing-sm);
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.8rem;
+}
+
+.vgrid-row:hover .vgrid-td {
+  background: #f1f5f9;
+}
+
+.vgrid-editable {
+  cursor: text;
+  border-left: 2px solid var(--color-user-input);
+}
+
+.vgrid-editable:hover {
+  background: #f0fdf4;
+}
+
+.vgrid-inline-input {
+  width: 100%;
+  border: 1px solid var(--color-primary);
+  border-radius: 2px;
+  padding: 1px 4px;
+  font-size: 0.8rem;
+  font-family: var(--font-sans);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(37,99,235,0.2);
+}
+
+.vgrid-spacer td {
+  padding: 0;
+  border: none;
+}

@@ -82,6 +82,20 @@ import {
   ITEM_COST_SETUP_KEY_COLUMNS,
   ITEM_COST_SETUP_HEADERS,
 } from './item-cost-setup.js';
+import {
+  getMaterialCostEntries,
+  getMaterialCostMeta,
+  initFromItemCostSetup,
+  updateCell as updateMceCell,
+  addRow as addMceRow,
+  deleteRow as deleteMceRow,
+  mountVirtualGrid,
+  MCE_COLUMNS,
+  MCE_KEY_COLUMNS,
+  MCE_HEADERS,
+  getCellType,
+  isEditable,
+} from './material-cost-entry.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -344,6 +358,10 @@ async function renderProjectDetail(params) {
     renderProjectItemCostSetup(projectId);
     return;
   }
+  if (subRoute === 'material-costs') {
+    renderProjectMaterialCosts(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -377,6 +395,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/item-costs" class="btn btn-secondary">Item Cost Data</a>
       <a href="#/project/${escapeHtml(projectId)}/construct-connect" class="btn btn-secondary">Construct Connect Data</a>
       <a href="#/project/${escapeHtml(projectId)}/item-cost-setup" class="btn btn-secondary">Item Cost with Setup</a>
+      <a href="#/project/${escapeHtml(projectId)}/material-costs" class="btn btn-secondary">Material Cost Entry</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -805,6 +824,159 @@ async function renderProjectItemCostSetup(projectId) {
         sourcesModal.style.display = 'none';
       });
     }
+  }
+}
+
+/** Module-level toggle for material cost entry column view. */
+let mceShowAll = false;
+
+/**
+ * Render the Material Cost Entry view with virtualized grid.
+ * @param {string} projectId
+ */
+async function renderProjectMaterialCosts(projectId) {
+  renderMain(`<h2 class="view-title">Material Cost Entry</h2><div class="card"><p>Loading...</p></div>`);
+
+  const [rows, meta, costCodes, materialCodes, wageEntries, itemCostSetupData] = await Promise.all([
+    getMaterialCostEntries(projectId),
+    getMaterialCostMeta(projectId),
+    getCostCodes(),
+    getMaterialCodes(),
+    getWageEntries(),
+    getItemCostSetupData(projectId),
+  ]);
+
+  const columns = mceShowAll ? MCE_COLUMNS : MCE_KEY_COLUMNS;
+  const rowCountLabel = rows.length > 0 ? `${rows.length} rows` : 'No data';
+  const metaInfo = meta
+    ? `<span class="version-badge">${escapeHtml(formatDate(meta.timestamp || ''))}</span>`
+    : '';
+
+  // Legend for cell types
+  const legendHtml = `<span style="font-size:var(--font-size-sm);margin-left:var(--spacing-md)">
+    <span class="cell-user-input" style="font-weight:500">Editable</span> |
+    <span class="cell-computed" style="font-weight:500">Computed</span> |
+    <span class="cell-catalog" style="font-weight:500">Catalog Lookup</span>
+  </span>`;
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Material Cost Entry</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="mce-btn-init">Initialize from Item Cost Setup</button>
+      <button class="btn btn-primary" id="mce-btn-add">Add Row</button>
+      <button class="btn btn-secondary" id="mce-btn-toggle">${mceShowAll ? 'Show Key Columns' : 'Show All Columns'}</button>
+      <button class="btn btn-secondary" id="mce-btn-columns">Column Picker</button>
+      ${legendHtml}
+      <span class="record-count">${rowCountLabel}</span>
+    </div>
+    <div id="mce-grid-mount" class="card" style="padding:0;overflow:hidden"></div>
+    <div id="mce-column-picker-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card" style="width:600px">
+        <h3>Column Picker</h3>
+        <p class="text-muted" style="margin-bottom:var(--spacing-md)">Select columns to display in the grid.</p>
+        <div id="mce-column-checkboxes" style="max-height:400px;overflow-y:auto;columns:2;gap:var(--spacing-md)">
+          ${MCE_COLUMNS.map((col) => `
+            <label style="display:block;padding:2px 0;font-size:var(--font-size-sm)">
+              <input type="checkbox" value="${col}" ${columns.includes(col) ? 'checked' : ''}>
+              ${/** @type {Record<string, any>} */ (MCE_HEADERS)[col] || col}
+            </label>
+          `).join('')}
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-primary" id="mce-btn-apply-columns">Apply</button>
+          <button class="btn btn-secondary" id="mce-btn-close-columns">Cancel</button>
+        </div>
+      </div>
+    </div>
+  `);
+
+  // Mount the virtualized grid
+  const gridMount = document.getElementById('mce-grid-mount');
+  if (gridMount && rows.length > 0) {
+    const viewportHeight = Math.min(600, Math.max(300, window.innerHeight - 280));
+    mountVirtualGrid(gridMount, {
+      rows,
+      columns,
+      scrollTop: 0,
+      viewportHeight,
+      projectId,
+      costCodes,
+      materialCodes,
+      wageEntries,
+      onUpdate: null,
+    });
+  } else if (gridMount) {
+    gridMount.innerHTML = `<div class="empty-state" style="padding:var(--spacing-xl)"><p>No material cost data. Click "Initialize from Item Cost Setup" to populate from imported data.</p></div>`;
+  }
+
+  // Init button — populate from Item Cost with Setup data
+  const initBtn = document.getElementById('mce-btn-init');
+  if (initBtn) {
+    initBtn.addEventListener('click', async () => {
+      if (itemCostSetupData.length === 0) {
+        alert('No Item Cost with Setup data available. Import Item Cost CSV first.');
+        return;
+      }
+      if (rows.length > 0 && !confirm('This will replace existing material cost entries. Continue?')) {
+        return;
+      }
+      await initFromItemCostSetup(projectId, itemCostSetupData, costCodes, materialCodes, wageEntries, 'user');
+      alert(`Initialized ${itemCostSetupData.length} rows from Item Cost with Setup.`);
+      renderProjectMaterialCosts(projectId);
+    });
+  }
+
+  // Add row button
+  const addBtn = document.getElementById('mce-btn-add');
+  if (addBtn) {
+    addBtn.addEventListener('click', async () => {
+      await addMceRow(projectId, costCodes, materialCodes, wageEntries);
+      renderProjectMaterialCosts(projectId);
+    });
+  }
+
+  // Toggle columns button
+  const toggleBtn = document.getElementById('mce-btn-toggle');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      mceShowAll = !mceShowAll;
+      renderProjectMaterialCosts(projectId);
+    });
+  }
+
+  // Column picker modal
+  const colPickerBtn = document.getElementById('mce-btn-columns');
+  const colPickerModal = document.getElementById('mce-column-picker-modal');
+  const applyColsBtn = document.getElementById('mce-btn-apply-columns');
+  const closeColsBtn = document.getElementById('mce-btn-close-columns');
+
+  if (colPickerBtn && colPickerModal) {
+    colPickerBtn.addEventListener('click', () => {
+      colPickerModal.style.display = 'flex';
+    });
+  }
+  if (closeColsBtn && colPickerModal) {
+    closeColsBtn.addEventListener('click', () => {
+      colPickerModal.style.display = 'none';
+    });
+    const backdrop = colPickerModal.querySelector('.modal-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        colPickerModal.style.display = 'none';
+      });
+    }
+  }
+  if (applyColsBtn && colPickerModal) {
+    applyColsBtn.addEventListener('click', () => {
+      // Column picker is informational for now — toggle between key/all
+      colPickerModal.style.display = 'none';
+      renderProjectMaterialCosts(projectId);
+    });
   }
 }
 

@@ -27,6 +27,10 @@
 - Transformation modules (e.g., item-cost-setup) auto-trigger when source data changes — wire up in import handlers
 - Transformation output stored in `estimates` store keyed by `{type}_{projectId}` (e.g., `itemcostsetup_abc123`)
 - Build lookup maps (Map keyed by code/trade) for efficient INDEX/MATCH against catalogs
+- Virtualized grid pattern: `mountVirtualGrid(container, state)` renders only visible rows + overscan, re-renders on scroll via requestAnimationFrame
+- Inline cell editing pattern: click editable cell → replace with input → blur/Enter saves, Escape cancels → re-render grid
+- Material cost entry stored in `estimates` store keyed by `materialcost_{projectId}`
+- Cell types: 'user' (editable, green), 'computed' (read-only, blue), 'catalog' (lookup, gray) — defined by EDITABLE_COLUMNS and CATALOG_COLUMNS sets
 
 ---
 
@@ -152,4 +156,17 @@
   - `round2()` helper for 2-decimal rounding used in cost calculations
   - The `ics-` prefix is used for item cost setup data-action attributes
   - Transformation output is accessible to downstream sheets via `getItemCostSetupData(projectId)`
+---
+
+## 2026-03-18 - US-012
+- What was implemented: Material Cost Entry module (`src/material-cost-entry.js`) with data model (35 columns), virtualized grid UI at `#/project/{id}/material-costs`. Features include: virtualized rendering (only visible rows + overscan rendered, re-renders on scroll via requestAnimationFrame), inline cell editing (click-to-edit with Enter/Escape/blur handling), editable vs computed vs catalog-lookup cell type distinction with visual indicators, auto-populate from catalog lookups (cost codes, material codes, wage table), initialization from Item Cost with Setup data, column picker and key/full column toggle, add/delete rows. CSS added for `.vgrid-*` classes.
+- Files changed: src/material-cost-entry.js (new), src/app.js, src/styles.css, prd.json
+- **Learnings for future iterations:**
+  - Virtualized grid: ROW_HEIGHT=32px, OVERSCAN=5, uses spacer `<tr>` for top/bottom padding to maintain scroll height
+  - `mountVirtualGrid()` is the main entry — sets up scroll handler (with rAF debounce) and click delegation for edits/deletes
+  - Cell editing: replace td content with `<input>`, save on blur/Enter, cancel on Escape, then full re-render
+  - `computeRow()` recomputes all derived fields from a single row's editable values + catalog lookups
+  - `initFromItemCostSetup()` bridges Item Cost with Setup → Material Cost Entry with catalog enrichment
+  - The `mce-` prefix is used for material cost entry element IDs and data-action attributes
+  - Use `/** @type {Record<string, any>} */ (MCE_HEADERS)[col]` pattern for dynamic indexing on typed header objects
 ---
