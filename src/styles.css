@@ -2433,3 +2433,209 @@ select.form-input {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
 }
+
+/* ===== Cost Budget (cb-*) ===== */
+
+.cb-content {
+  margin-top: var(--space-md);
+}
+
+.cb-grand-total {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* Budget table */
+.cb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.cb-table th {
+  text-align: left;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid var(--color-border);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.cb-table td {
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cb-table__num {
+  text-align: right;
+}
+
+.cb-table__amount {
+  font-weight: 600;
+}
+
+/* Division header row */
+.cb-table__div-header td {
+  background: var(--color-primary-light);
+  font-weight: 700;
+  color: var(--color-primary);
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--font-size-sm);
+}
+
+/* Budget line row */
+.cb-table__row {
+  cursor: default;
+}
+
+.cb-table__row:hover {
+  background: var(--color-bg);
+}
+
+.cb-table__row--expanded {
+  background: var(--color-bg);
+}
+
+/* Expand button */
+.cb-expand-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 var(--space-xs);
+  color: var(--color-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.cb-expand-btn:hover {
+  color: var(--color-primary);
+}
+
+/* Detail rows (expanded line items) */
+.cb-table__detail-row td {
+  padding-left: calc(var(--space-md) + var(--space-lg));
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+}
+
+.cb-detail__name {
+  font-style: italic;
+}
+
+/* Subtotal row */
+.cb-table__subtotal td {
+  font-weight: 600;
+  background: var(--color-bg);
+  border-top: 2px solid var(--color-border);
+  padding: var(--space-xs) var(--space-md);
+}
+
+/* Clickable value button */
+.cb-value-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  padding: 0;
+  font-size: inherit;
+  font-family: inherit;
+}
+
+.cb-value-btn:hover {
+  color: var(--color-primary-hover);
+}
+
+.cb-value-btn--active {
+  color: var(--color-primary-hover);
+  text-decoration-style: solid;
+}
+
+/* Explanation panel */
+.cb-table__expl-row td {
+  padding: 0;
+}
+
+.cb-expl__cell {
+  padding: 0 !important;
+}
+
+.cb-expl {
+  padding: var(--space-sm) var(--space-lg);
+  background: #f0f4ff;
+  border-left: 3px solid var(--color-primary);
+  margin: 0;
+}
+
+.cb-expl__step {
+  padding: var(--space-xs) 0;
+  font-size: var(--font-size-xs);
+}
+
+.cb-expl__label {
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.cb-expl__value {
+  color: var(--color-text);
+}
+
+.cb-expl__empty {
+  color: var(--color-text-muted);
+  font-style: italic;
+  font-size: var(--font-size-xs);
+}
+
+/* Category summary */
+.cb-summary {
+  margin-top: var(--space-xl);
+}
+
+.cb-summary__title {
+  font-size: var(--font-size-lg);
+  margin-bottom: var(--space-sm);
+}
+
+.cb-summary-table {
+  width: 100%;
+  max-width: 500px;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.cb-summary-table th {
+  text-align: left;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid var(--color-border);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+}
+
+.cb-summary-table td {
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cb-summary__grand td {
+  font-weight: 700;
+  border-top: 2px solid var(--color-border-strong);
+  background: var(--color-bg);
+}

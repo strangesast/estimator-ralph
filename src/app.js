@@ -14,6 +14,7 @@ import { renderProjects, renderProjectOverview, renderScopeSelection, renderStag
 import { renderTakeoffImport } from './takeoff-import.js';
 import { renderScopeConfiguration } from './scope-configuration.js';
 import { renderMaterialLineItems, renderLaborLineItems, renderEquipmentLineItems } from './line-item-views.js';
+import { renderCostBudget } from './cost-budget.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -77,7 +78,7 @@ function matchProjectRoute(path) {
     return { projectId: scopeMatch[1], subpage: scopeMatch[2], scopeParam: scopeMatch[3] };
   }
   // Match simple routes: project/{id}/{subpage}
-  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|equipment-travel|overhead-profit|review)$/);
+  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|cost-budget|equipment-travel|overhead-profit|review)$/);
   if (!match) return null;
   return { projectId: match[1], subpage: match[2], scopeParam: null };
 }
@@ -161,6 +162,9 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
       break;
     case 'equipment':
       await renderEquipmentLineItems(contentContainer, projectId);
+      break;
+    case 'cost-budget':
+      await renderCostBudget(contentContainer, projectId);
       break;
     case 'equipment-travel':
     case 'overhead-profit':
