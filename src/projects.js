@@ -527,6 +527,11 @@ export async function renderProjectOverview(container, projectId) {
     el('div', { className: 'card proj-overview-card' },
       el('h3', { className: 'proj-overview-card__title' }, 'Pinned Catalog Versions'),
       ...renderPinnedCatalogs(project.pinned_catalog_versions),
+      el('a', {
+        href: `#/project/${projectId}/catalog-upgrade`,
+        className: 'btn btn--sm btn--secondary',
+        style: { marginTop: 'var(--space-sm)' },
+      }, 'Manage Upgrades'),
     ),
   );
   container.appendChild(grid);

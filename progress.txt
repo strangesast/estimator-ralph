@@ -73,6 +73,8 @@
 - Version diff module: `recomputeVersion()` from `version-diff.js` re-evaluates from snapshot; `diffVersions()` compares two snapshots at 3 levels
 - `compareLineItemSets()` groups by item_name|cost_code|item_type key and rounds to 2 decimal places before comparing
 - `traceCause()` links output changes back to specific input/catalog/template changes
+- Catalog upgrade route: `#/project/{id}/catalog-upgrade` — `getCatalogUpgradeInfo()`, `previewCatalogUpgrade()`, `applyCatalogUpgrade()` from `catalog-upgrade.js`
+- `hasAvailableUpgrades(projectId)` for lightweight upgrade check on banners
 
 ---
 
@@ -340,4 +342,17 @@
   - Cause tracing matches line item changes to input/catalog changes via template association — returns top 3 most specific causes
   - CSV export uses escapeCSV() for proper quoting; Blob URL download pattern same as cost-budget module
   - Version diff modal uses same `ev-detail-modal` wider class as version detail for consistent sizing
+---
+
+## 2026-03-18 - US-022
+- What was implemented: Catalog version pinning and upgrade preview module — full UI at `#/project/{id}/catalog-upgrade` showing pinned catalog versions with upgrade availability indicators, selective upgrade checkboxes (upgrade wages but keep materials, or vice versa), preview button that recomputes line items with newer catalogs and shows diff with net dollar impact, apply button that updates project pins and creates new estimate version. Upgrade available banner on estimate versions page with link to catalog upgrade page. "Manage Upgrades" link on project overview pinned catalogs card.
+- Files changed: src/catalog-upgrade.js (renderCatalogUpgrade page, hasAvailableUpgrades helper), src/app.js (route wiring + import), src/estimate-versions.js (upgrade banner), src/projects.js (Manage Upgrades link on overview), src/workflow.js (catalog-upgrade stage code mapping), src/styles.css (cu-* CSS classes)
+- **Learnings for future iterations:**
+  - Route: `#/project/{id}/catalog-upgrade` renders the catalog upgrade page
+  - `getCatalogUpgradeInfo(projectId)` returns per-catalog-type info with `hasNewer` flag
+  - `previewCatalogUpgrade(projectId, typesToUpgrade)` recomputes without committing — returns diff with dollar impact
+  - `applyCatalogUpgrade(projectId, upgradedPins, author, types)` updates pins + creates new estimate version
+  - `hasAvailableUpgrades(projectId)` is a lightweight boolean check for banners
+  - Selective upgrade uses checkbox array — pass only selected types to preview/apply
+  - `catalog-upgrade.js` was already present with core logic — only needed page render function and route wiring
 ---

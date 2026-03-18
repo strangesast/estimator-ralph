@@ -18,6 +18,7 @@ import {
   renderRecomputeResult,
   renderDiffResult,
 } from './version-diff.js';
+import { hasAvailableUpgrades } from './catalog-upgrade.js';
 
 // ===== Types =====
 
@@ -306,6 +307,20 @@ export async function renderEstimateVersions(container, projectId) {
       'The "Working" version is the one being actively edited. Creating a new version captures a snapshot of all current data. Previous versions are read-only.',
     ),
   );
+
+  // Catalog upgrade indicator
+  const upgradesAvailable = await hasAvailableUpgrades(projectId);
+  if (upgradesAvailable) {
+    container.appendChild(
+      el('div', { className: 'alert alert--warning cu-upgrade-banner', style: { marginBottom: 'var(--space-lg)' } },
+        el('span', {}, 'Newer catalog versions are available. '),
+        el('a', {
+          href: `#/project/${projectId}/catalog-upgrade`,
+          className: 'cu-upgrade-link',
+        }, 'Preview & apply catalog upgrades'),
+      ),
+    );
+  }
 
   // Version list
   const namedVersions = versions.filter((v) => v.snapshotId);

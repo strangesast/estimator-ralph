@@ -3583,3 +3583,137 @@ select.form-input {
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-md);
 }
+
+/* ===== Catalog Upgrade (cu-*) ===== */
+
+.cu-pin-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.cu-pin-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.cu-pin-item--upgradable {
+  border-color: var(--color-warning);
+  background: #fffbeb;
+}
+
+.cu-pin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cu-pin-label {
+  font-weight: 600;
+  font-size: var(--font-size-md);
+}
+
+.cu-chip--upgrade {
+  animation: cu-pulse 2s ease-in-out infinite;
+}
+
+@keyframes cu-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.cu-pin-details {
+  display: flex;
+  gap: var(--space-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.cu-pin-summary {
+  flex: 1;
+}
+
+.cu-pin-date {
+  white-space: nowrap;
+}
+
+.cu-checkbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.cu-checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.cu-checkbox-label:hover {
+  border-color: var(--color-primary);
+}
+
+.cu-checkbox {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.cu-checkbox-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cu-checkbox-detail {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.cu-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.cu-preview-result {
+  margin-top: var(--space-lg);
+}
+
+.cu-preview {
+  margin-top: var(--space-md);
+}
+
+.cu-impact--increase {
+  color: var(--color-danger);
+}
+
+.cu-impact--decrease {
+  color: var(--color-success);
+}
+
+.cu-upgrade-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.cu-upgrade-link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.cu-upgrade-link:hover {
+  opacity: 0.8;
+}
