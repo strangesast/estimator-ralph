@@ -423,7 +423,7 @@
         "Typecheck passes"
       ],
       "priority": 16,
-      "passes": false,
+      "passes": true,
       "notes": "Replaces three separate Cost Budget views. One view, drillable to source line items. Estimator can always answer 'what makes up this $45,000 labor number?' Page header: 'Cost budget grouped by division and account. Click any row to see the line items that make up that total.'"
     },
     {

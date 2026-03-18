@@ -61,6 +61,8 @@
 - Line item views use `li-rerender` CustomEvent on `.li-content` container for re-rendering on state changes (expand/explanation toggles)
 - ScopeSelection field is `active` (not `isActive`) — check JSDoc type in projects.js
 - Project-level line item routes: `#/project/{id}/material-takeoff` (no scope param), `#/project/{id}/labor`, `#/project/{id}/equipment`
+- Cost budget route: `#/project/{id}/cost-budget` — groups all line items by division (inferred from cost code prefix) + account_group
+- CSV export pattern: deterministic output (sorted, fixed decimal), Blob URL download, audit event logging
 
 ---
 
@@ -257,4 +259,15 @@
   - `matchProjectRoute()` regex needs both scope-param and no-scope-param patterns for routes like `material-takeoff` that serve different purposes at different levels
   - `aggregateScopeLineItems()` from line-item-engine.js provides ready-made scope grouping with CEIL rounding — no need to reimplement
   - Color coding classification looks at explanation string content to infer value source type
+---
+
+## 2026-03-18 - US-016
+- What was implemented: Cost budget aggregation module — budget view at `#/project/{id}/cost-budget` showing all line items grouped by division (inferred from CSI MasterFormat cost code prefix) and account group. Features: expandable budget lines to drill-down to individual line items, clickable amounts opening inline explanation panels with full derivation chain (quantity, cost_quantity, unit_rate, waste_percent, extended_amount), category summary table with percentage breakdown (Material, Labor, Equipment, Subcontractor, Travel, Overhead), grand total display, deterministic CSV export (same data = byte-identical output) with audit event logging.
+- Files changed: src/cost-budget.js (new), src/app.js (routing + import), src/styles.css (cb-* CSS classes)
+- **Learnings for future iterations:**
+  - Division is inferred from cost code prefix (first 2 digits = CSI MasterFormat division number) — no separate division field needed on line items
+  - `inferDivision()` maps common division codes (01-33) to human-readable names
+  - Deterministic CSV: sort order is division → account_group, amounts use `.toFixed(2)` for consistent output
+  - Budget lines group by division + account_group + cost_category — triple key ensures proper aggregation
+  - Re-render pattern here uses a simpler closure-based `renderContent()` instead of CustomEvent since there's only one content container
 ---
