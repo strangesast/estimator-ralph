@@ -62,7 +62,8 @@
 - ScopeSelection field is `active` (not `isActive`) — check JSDoc type in projects.js
 - Project-level line item routes: `#/project/{id}/material-takeoff` (no scope param), `#/project/{id}/labor`, `#/project/{id}/equipment`
 - Cost budget route: `#/project/{id}/cost-budget` — groups all line items by division (inferred from cost code prefix) + account_group
-- CSV export pattern: deterministic output (sorted, fixed decimal), Blob URL download, audit event logging
+- CSV export pattern: deterministic output (sorted, fixed decimal), Blob URL download, audit event logging with content hash
+- CSV export functions live in `cost-budget.js`: `exportCostBudgetCSV()` for budget summary, `exportItemCostCSV()` for detailed line items with takeoff data
 - Revenue pricing route: `#/project/{id}/revenue-budget` — proportional allocation, not markup; GP% is derived, not input
 - Overhead & profit route: `#/project/{id}/overhead-profit` — rates persisted in `overheadProfitRates` store
 - Dashboard route: `#/project/{id}/dashboard` — summary cards, category/scope charts, drilldown panels
@@ -413,4 +414,18 @@
   - `applyTemplate()` maps scope definitions to new scope selection IDs for calculation linking
   - Mode tabs in create modal use `.proj-mode-tab` with `--active` modifier; section content dynamically re-rendered on tab switch
   - DB version bumped to 9 for new estimateTemplates store
+---
+
+## 2026-03-18 - US-027
+- Implemented cost budget CSV export with deterministic columns: Division, Account Group, Cost Category, Amount
+- Implemented item-cost CSV export with all 16 required columns: Scope, Area Designation 1-3, Accounting Code, Item Name, Cost Type, Unit Cost, Takeoff Quantity, Purchase Unit, Extended Cost, Measured Quantity, Takeoff Unit, Plan Name, Item Description, Takeoff Name
+- Both exports produce byte-identical output for same data (deterministic sorting)
+- Both exports log audit events with timestamp, format, and FNV-1a content hash
+- Added "Export Item-Cost CSV" button alongside existing "Export Cost Budget CSV" on cost budget page
+- Files changed: src/cost-budget.js
+- **Learnings for future iterations:**
+  - Cost budget page already had a partial CSV export; extended it rather than creating new module
+  - Takeoff record data is stored in `STORES.records` with `data` field containing parsed CSV fields (area_designation_1, plan_name, etc.)
+  - `source_record_id` on stored line items links back to original takeoff records for data enrichment
+  - FNV-1a hash function added locally since the one in db.js is for content-addressed line items
 ---

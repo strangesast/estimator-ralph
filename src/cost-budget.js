@@ -195,13 +195,17 @@ export async function renderCostBudget(container, projectId) {
     grandTotal += bl.total_amount;
   }
 
-  // Toolbar with export button
+  // Toolbar with export buttons
   const toolbar = el('div', { className: 'toolbar' },
     el('div', { className: 'toolbar__actions' },
       el('button', {
         className: 'btn btn--secondary',
         onClick: () => exportCostBudgetCSV(budgetLines, projectId, project.name),
-      }, 'Export CSV'),
+      }, 'Export Cost Budget CSV'),
+      el('button', {
+        className: 'btn btn--secondary',
+        onClick: () => handleItemCostExport(projectId, project.name, projectItems),
+      }, 'Export Item-Cost CSV'),
       el('span', { className: 'cb-grand-total' },
         `Grand Total: ${formatCurrency(grandTotal)}`,
       ),
@@ -461,31 +465,142 @@ function buildExplanationRow(explanationJson) {
  */
 async function exportCostBudgetCSV(budgetLines, projectId, projectName) {
   // Build CSV rows deterministically (already sorted by division + account_group)
-  const header = 'Division,Account Group,Cost Category,Line Item Count,Total Amount';
+  const header = 'Division,Account Group,Cost Category,Amount';
   const rows = budgetLines.map((bl) =>
-    `${csvEscape(bl.division)},${csvEscape(bl.account_group)},${csvEscape(bl.cost_category)},${bl.line_item_count},${bl.total_amount.toFixed(2)}`,
+    `${csvEscape(bl.division)},${csvEscape(bl.account_group)},${csvEscape(bl.cost_category)},${bl.total_amount.toFixed(2)}`,
   );
 
   const csv = [header, ...rows].join('\n') + '\n';
+  const contentHash = fnv1aHash(csv);
 
   // Download
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  const safeName = (projectName || 'project').replace(/[^a-zA-Z0-9_-]/g, '_');
-  a.download = `cost-budget_${safeName}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadCSV(csv, `cost-budget_${safeName(projectName)}.csv`);
 
-  // Log audit event
+  // Log audit event with content hash
   await logAuditEvent('exported', 'costBudget', projectId, null, 'estimator', {
     format: 'csv',
+    contentHash,
+    timestamp: new Date().toISOString(),
     lineCount: budgetLines.length,
   });
 }
+
+// ===== Item-Cost Export Handler =====
+
+/**
+ * Gather takeoff record data and scope names, then export item-cost CSV.
+ * @param {string} projectId
+ * @param {string} projectName
+ * @param {StoredLineItem[]} projectItems
+ */
+async function handleItemCostExport(projectId, projectName, projectItems) {
+  // Build scope name map
+  const allScopeSelections = await getAllRecords(STORES.scopeSelections);
+  const projectScopes = allScopeSelections.filter((/** @type {any} */ s) => s.projectId === projectId);
+  const allScopeDefs = await getAllRecords(STORES.scopeDefinitions);
+  /** @type {Map<string, string>} */
+  const scopeNameMap = new Map();
+  for (const sel of projectScopes) {
+    const def = allScopeDefs.find((/** @type {any} */ d) => d.id === sel.scopeDefinitionId);
+    scopeNameMap.set(sel.id, def ? def.name : 'Unknown Scope');
+  }
+
+  // Build takeoff record data map for source_record_id lookups
+  /** @type {Map<string, Record<string, any>>} */
+  const recordDataMap = new Map();
+  const sourceIds = projectItems
+    .map((li) => li.source_record_id)
+    .filter((/** @type {string|undefined} */ id) => !!id);
+
+  if (sourceIds.length > 0) {
+    const allRecords = await getAllRecords(STORES.records);
+    for (const rec of allRecords) {
+      const r = /** @type {any} */ (rec);
+      if (r.projectId === projectId && r.data) {
+        recordDataMap.set(r.id, r.data);
+      }
+    }
+  }
+
+  // Takeoff file name map (not critical, but useful for takeoff_name fallback)
+  /** @type {Map<string, string>} */
+  const takeoffFileNameMap = new Map();
+
+  await exportItemCostCSV(projectItems, scopeNameMap, recordDataMap, takeoffFileNameMap, projectId, projectName);
+}
+
+// ===== Item-Cost CSV Export =====
+
+/**
+ * Export all line items as an item-cost CSV with takeoff record data.
+ * Deterministic: same data → byte-identical output.
+ *
+ * @param {StoredLineItem[]} lineItems - All project line items
+ * @param {Map<string, string>} scopeNameMap - scopeSelectionId → scope name
+ * @param {Map<string, Record<string, any>>} recordDataMap - source_record_id → takeoff record data
+ * @param {Map<string, string>} takeoffFileNameMap - takeoffFileId → filename
+ * @param {string} projectId
+ * @param {string} projectName
+ */
+export async function exportItemCostCSV(lineItems, scopeNameMap, recordDataMap, takeoffFileNameMap, projectId, projectName) {
+  const header = [
+    'Scope', 'Area Designation 1', 'Area Designation 2', 'Area Designation 3',
+    'Accounting Code', 'Item Name', 'Cost Type', 'Unit Cost', 'Takeoff Quantity',
+    'Purchase Unit', 'Extended Cost', 'Measured Quantity', 'Takeoff Unit',
+    'Plan Name', 'Item Description', 'Takeoff Name',
+  ].join(',');
+
+  // Sort deterministically: by scope name, then cost_code, then item_name, then item_type
+  const sorted = [...lineItems].sort((a, b) => {
+    const scopeA = scopeNameMap.get(a.scopeSelectionId) || '';
+    const scopeB = scopeNameMap.get(b.scopeSelectionId) || '';
+    const cmp1 = scopeA.localeCompare(scopeB);
+    if (cmp1 !== 0) return cmp1;
+    const cmp2 = (a.cost_code || '').localeCompare(b.cost_code || '');
+    if (cmp2 !== 0) return cmp2;
+    const cmp3 = (a.item_name || '').localeCompare(b.item_name || '');
+    if (cmp3 !== 0) return cmp3;
+    return (a.item_type || '').localeCompare(b.item_type || '');
+  });
+
+  const rows = sorted.map((li) => {
+    const scopeName = scopeNameMap.get(li.scopeSelectionId) || '';
+    const rd = li.source_record_id ? (recordDataMap.get(li.source_record_id) || {}) : {};
+
+    return [
+      csvEscape(scopeName),
+      csvEscape(rd.area_designation_1 || ''),
+      csvEscape(rd.area_designation_2 || ''),
+      csvEscape(rd.area_designation_3 || ''),
+      csvEscape(li.cost_code || ''),
+      csvEscape(li.item_name || ''),
+      csvEscape(li.item_type || ''),
+      li.unit_rate.toFixed(2),
+      li.quantity.toFixed(2),
+      csvEscape(li.uom || rd.purchase_unit || ''),
+      li.extended_amount.toFixed(2),
+      (li.cost_quantity != null ? li.cost_quantity : li.quantity).toFixed(2),
+      csvEscape(rd.takeoff_unit || ''),
+      csvEscape(rd.plan_name || ''),
+      csvEscape(li.description || rd.item_description || ''),
+      csvEscape(rd.takeoff_name || ''),
+    ].join(',');
+  });
+
+  const csv = [header, ...rows].join('\n') + '\n';
+  const contentHash = fnv1aHash(csv);
+
+  downloadCSV(csv, `item-cost_${safeName(projectName)}.csv`);
+
+  await logAuditEvent('exported', 'itemCost', projectId, null, 'estimator', {
+    format: 'csv',
+    contentHash,
+    timestamp: new Date().toISOString(),
+    lineCount: lineItems.length,
+  });
+}
+
+// ===== CSV Helpers =====
 
 /**
  * Escape a value for CSV output.
@@ -498,4 +613,44 @@ function csvEscape(value) {
     return '"' + value.replace(/"/g, '""') + '"';
   }
   return value;
+}
+
+/**
+ * Trigger a CSV file download.
+ * @param {string} csv
+ * @param {string} filename
+ */
+function downloadCSV(csv, filename) {
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Sanitize a project name for use in filenames.
+ * @param {string} name
+ * @returns {string}
+ */
+function safeName(name) {
+  return (name || 'project').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+/**
+ * FNV-1a hash of a string, returned as hex.
+ * @param {string} str
+ * @returns {string}
+ */
+function fnv1aHash(str) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
 }
