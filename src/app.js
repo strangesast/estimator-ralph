@@ -288,6 +288,23 @@ import {
   COCB_HEADERS,
   CO_STATUSES,
 } from './change-order.js';
+import {
+  getTaskData,
+  getTaskMeta,
+  computeAndSave as computeTasks,
+  getSummary as getTaskSummary,
+  addRow as addTaskRow,
+  updateCell as updateTaskCell,
+  deleteRow as deleteTaskRow,
+  isNumeric as isTaskNumeric,
+  isEditable as isTaskEditable,
+  TASK_COLUMNS,
+  TASK_KEY_COLUMNS,
+  TASK_HEADERS,
+  TASK_STATUSES,
+  TASK_PRIORITIES,
+  TASK_CATEGORIES,
+} from './tasks.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -602,6 +619,10 @@ async function renderProjectDetail(params) {
     renderProjectChangeOrders(projectId);
     return;
   }
+  if (subRoute === 'tasks') {
+    renderProjectTasks(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -648,6 +669,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/ef-estimate" class="btn btn-secondary">EF Estimate</a>
       <a href="#/project/${escapeHtml(projectId)}/proposal" class="btn btn-secondary">Proposal</a>
       <a href="#/project/${escapeHtml(projectId)}/change-orders" class="btn btn-secondary">Change Orders</a>
+      <a href="#/project/${escapeHtml(projectId)}/tasks" class="btn btn-secondary">Tasks</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -4397,6 +4419,249 @@ async function renderProjectChangeOrders(projectId) {
       const cancel = () => {
         target.textContent = currentVal;
         target.setAttribute('data-action', 'co-edit-cell');
+      };
+
+      inputEl.addEventListener('blur', save);
+      inputEl.addEventListener('keydown', (ke) => {
+        const kev = /** @type {KeyboardEvent} */ (ke);
+        if (kev.key === 'Enter') { kev.preventDefault(); inputEl.blur(); }
+        if (kev.key === 'Escape') { kev.preventDefault(); inputEl.removeEventListener('blur', save); cancel(); }
+      });
+    }
+  });
+}
+
+// --- Tasks ---
+
+/** Whether to show all columns or just key columns in task view. */
+let taskShowAll = false;
+
+/**
+ * Render the Tasks view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectTasks(projectId) {
+  renderMain(`<h2 class="view-title">Loading Tasks...</h2>`);
+
+  const [project, taskRows, meta] = await Promise.all([
+    getProject(projectId),
+    getTaskData(projectId),
+    getTaskMeta(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const summary = getTaskSummary(taskRows);
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${taskRows.length} tasks | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Build task table
+  const cols = taskShowAll ? TASK_COLUMNS : TASK_KEY_COLUMNS;
+  const headerCells = cols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (TASK_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let bodyHtml = '';
+  for (const row of taskRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const statusClass = String(row.status || '').toLowerCase().replace(/\s+/g, '-');
+    const cells = cols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isTaskNumeric(col) && typeof val === 'number'
+        ? (col === 'percentComplete' ? `${val.toFixed(1)}%` : val.toFixed(1))
+        : String(val);
+      const cls = isTaskNumeric(col) ? ' style="text-align:right"' : '';
+      const editable = isTaskEditable(col) ? ' class="cell-editable"' : '';
+      return `<td${cls}${editable} data-action="task-edit-cell" data-row="${r.rowIndex}" data-col="${col}">${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    bodyHtml += `<tr class="task-status-${statusClass}">${cells}<td><button class="btn btn-danger btn-sm" data-action="task-delete" data-row="${r.rowIndex}">Delete</button></td></tr>`;
+  }
+
+  // Category breakdown
+  const categoryHtml = Object.entries(summary.categoryCounts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([cat, count]) => `<tr><td class="detail-label">${escapeHtml(cat)}</td><td style="text-align:right">${count}</td></tr>`)
+    .join('');
+
+  // Progress bar width
+  const progressPct = Math.min(100, Math.max(0, summary.overallPercentComplete));
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Tasks &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="task-add-btn">Add Task</button>
+      <button class="btn btn-secondary" id="task-generate-btn">Generate from Project</button>
+      <button class="btn btn-secondary" id="task-toggle-cols">${taskShowAll ? 'Key Columns' : 'All Columns'}</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Task Summary</h3>
+      <div style="margin-bottom:var(--spacing-sm)">
+        <div style="background:var(--color-border);border-radius:4px;height:20px;overflow:hidden">
+          <div style="background:var(--color-success);height:100%;width:${progressPct}%;transition:width 0.3s"></div>
+        </div>
+        <span class="text-muted" style="font-size:var(--font-size-sm)">${progressPct.toFixed(1)}% overall complete</span>
+      </div>
+      <table class="detail-table">
+        <tr><td class="detail-label">Total Tasks</td><td style="text-align:right">${summary.totalTasks}</td></tr>
+        <tr><td class="detail-label">Not Started</td><td style="text-align:right">${summary.notStarted}</td></tr>
+        <tr><td class="detail-label">In Progress</td><td style="text-align:right">${summary.inProgress}</td></tr>
+        <tr><td class="detail-label">On Hold</td><td style="text-align:right">${summary.onHold}</td></tr>
+        <tr><td class="detail-label">Complete</td><td style="text-align:right">${summary.complete}</td></tr>
+        <tr><td class="detail-label">Cancelled</td><td style="text-align:right">${summary.cancelled}</td></tr>
+        ${summary.overdueCount > 0 ? `<tr style="color:var(--color-danger)"><td class="detail-label">Overdue</td><td style="text-align:right">${summary.overdueCount}</td></tr>` : ''}
+        <tr style="border-top:1px solid var(--color-border)"><td class="detail-label">Estimated Hours</td><td style="text-align:right">${summary.totalEstimatedHours.toFixed(1)}</td></tr>
+        <tr><td class="detail-label">Actual Hours</td><td style="text-align:right">${summary.totalActualHours.toFixed(1)}</td></tr>
+        <tr><td class="detail-label">Remaining Hours</td><td style="text-align:right">${summary.totalRemainingHours.toFixed(1)}</td></tr>
+        <tr style="border-top:1px solid var(--color-border)"><td class="detail-label">Critical</td><td style="text-align:right">${summary.criticalCount}</td></tr>
+        <tr><td class="detail-label">High Priority</td><td style="text-align:right">${summary.highCount}</td></tr>
+      </table>
+      ${categoryHtml ? `
+      <h4 style="margin-top:var(--spacing-sm);font-size:var(--font-size-sm)">By Category</h4>
+      <table class="detail-table">${categoryHtml}</table>` : ''}
+    </div>
+    <div class="card">
+      <h3 class="card-title">Tasks (${taskRows.length} rows)</h3>
+      ${taskRows.length === 0
+        ? '<div class="empty-state">No tasks yet. Click "Add Task" or "Generate from Project" to get started.</div>'
+        : `<div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${headerCells}<th>Actions</th></tr></thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      </div>`}
+    </div>
+  `);
+
+  // Event handlers
+  const addBtn = document.getElementById('task-add-btn');
+  if (addBtn) {
+    addBtn.addEventListener('click', async () => {
+      await addTaskRow(projectId);
+      renderProjectTasks(projectId);
+    });
+  }
+
+  const generateBtn = document.getElementById('task-generate-btn');
+  if (generateBtn) {
+    generateBtn.addEventListener('click', async () => {
+      // Load cross-reference data from project
+      const [scopeRows, costBudgetData, estimateData] = await Promise.all([
+        (async () => {
+          const rec = await getRecord(ESTIMATES_STORE, `scopes_${projectId}`);
+          return rec ? /** @type {Record<string, any>[]} */ (rec.data || []) : [];
+        })(),
+        (async () => {
+          const rec = await getRecord(ESTIMATES_STORE, `costbudget_${projectId}`);
+          return rec ? /** @type {Record<string, any>[]} */ (rec.budgetData || []) : [];
+        })(),
+        (async () => {
+          const rec = await getRecord(ESTIMATES_STORE, `drestimate_${projectId}`);
+          return rec ? /** @type {Record<string, any>[]} */ (rec.data || []) : [];
+        })(),
+      ]);
+      await computeTasks(projectId, [], scopeRows, costBudgetData, estimateData, 'user');
+      renderProjectTasks(projectId);
+    });
+  }
+
+  const toggleBtn = document.getElementById('task-toggle-cols');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      taskShowAll = !taskShowAll;
+      renderProjectTasks(projectId);
+    });
+  }
+
+  // Inline cell editing and delete via event delegation
+  document.addEventListener('click', /** @param {Event} e */ async function taskHandler(e) {
+    const target = /** @type {HTMLElement} */ (e.target);
+
+    // Delete row
+    if (target.getAttribute('data-action') === 'task-delete') {
+      const rowIndex = parseInt(target.getAttribute('data-row') || '0', 10);
+      if (rowIndex > 0) {
+        document.removeEventListener('click', taskHandler);
+        await deleteTaskRow(projectId, rowIndex);
+        renderProjectTasks(projectId);
+      }
+      return;
+    }
+
+    // Inline cell edit
+    if (target.getAttribute('data-action') === 'task-edit-cell') {
+      const col = target.getAttribute('data-col') || '';
+      if (!isTaskEditable(col)) return;
+
+      const rowIndex = parseInt(target.getAttribute('data-row') || '0', 10);
+      const currentVal = target.textContent || '';
+
+      // Replace cell content with appropriate input
+      let inputEl;
+      if (col === 'status') {
+        inputEl = document.createElement('select');
+        for (const s of TASK_STATUSES) {
+          const opt = document.createElement('option');
+          opt.value = s;
+          opt.textContent = s;
+          if (s === currentVal) opt.selected = true;
+          inputEl.appendChild(opt);
+        }
+      } else if (col === 'priority') {
+        inputEl = document.createElement('select');
+        for (const p of TASK_PRIORITIES) {
+          const opt = document.createElement('option');
+          opt.value = p;
+          opt.textContent = p;
+          if (p === currentVal) opt.selected = true;
+          inputEl.appendChild(opt);
+        }
+      } else if (col === 'category') {
+        inputEl = document.createElement('select');
+        for (const c of TASK_CATEGORIES) {
+          const opt = document.createElement('option');
+          opt.value = c;
+          opt.textContent = c;
+          if (c === currentVal) opt.selected = true;
+          inputEl.appendChild(opt);
+        }
+      } else if (col === 'dueDate') {
+        inputEl = document.createElement('input');
+        inputEl.type = 'date';
+        inputEl.value = currentVal;
+      } else {
+        inputEl = document.createElement('input');
+        inputEl.type = isTaskNumeric(col) ? 'number' : 'text';
+        inputEl.value = currentVal.replace(/%$/, '');
+        inputEl.step = 'any';
+      }
+      inputEl.style.width = '100%';
+      inputEl.style.boxSizing = 'border-box';
+
+      target.textContent = '';
+      target.removeAttribute('data-action');
+      target.appendChild(inputEl);
+      inputEl.focus();
+
+      const save = async () => {
+        const newVal = inputEl.value;
+        document.removeEventListener('click', taskHandler);
+        await updateTaskCell(projectId, rowIndex, col, isTaskNumeric(col) ? parseFloat(newVal) || 0 : newVal);
+        renderProjectTasks(projectId);
+      };
+
+      const cancel = () => {
+        target.textContent = currentVal;
+        target.setAttribute('data-action', 'task-edit-cell');
       };
 
       inputEl.addEventListener('blur', save);
