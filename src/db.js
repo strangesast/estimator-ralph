@@ -62,7 +62,7 @@ export function openDatabase() {
  * @param {'readonly'|'readwrite'} mode
  * @returns {Promise<IDBObjectStore>}
  */
-async function getStore(storeName, mode = 'readonly') {
+export async function getStore(storeName, mode = 'readonly') {
   const db = await openDatabase();
   const tx = db.transaction(storeName, mode);
   return tx.objectStore(storeName);
