@@ -95,6 +95,11 @@
 - `getCatalogVersionsForType(catalogType)` in db.js returns all versions for a catalog type, sorted newest-first
 - Catalog pins route: `#/project/{id}/catalog-pins` uses `cp-` prefix for UI element IDs
 - Preview upgrade reuses `recomputeFromVersion()` by passing a modified version object with new catalogPins
+- Sample data loader: `src/sample-data.js` — `loadAllSampleProjects()` seeds catalogs then creates projects with CSV imports
+- Validation module: `src/validation.js` — `validateAllProjects()` filters by `company === 'Sample Data'`, compares CSV round-trips, checks determinism
+- Sample data nav routes: `#/sample-data` and `#/validation` at top-level (not project sub-routes)
+- Templates stored in `estimates` store keyed by `templates` (single record with data array), uses `tpl-` prefix for UI elements
+- Project creation modal supports three modes: blank, from template, clone — controlled by hidden `proj-create-mode` input
 
 ---
 
@@ -531,4 +536,25 @@
   - Dynamic imports (`await import('./estimate-versions.js')`) work fine in event handlers to avoid circular dependencies or reduce initial load
   - TypeScript strict mode catches `undefined` vs `null` mismatches — use `|| null` to coerce `undefined` return values when the variable is typed as `T | null`
   - The `buildUpgradedPins()` pattern (merge selected upgrades over current pins) keeps selective upgrade logic clean
+---
+
+## 2026-03-18 - US-036
+- What was implemented: Sample data loader and validation mode — loads all 17 sample projects from example-estimates/ CSV exports, pre-seeds cost code catalogs from item cost data, validation mode compares import/export round-trip and runs determinism checks
+- Files changed: src/sample-data.js (new), src/validation.js (new), src/app.js (routes, imports, renderSampleData, renderValidation), index.html (nav links)
+- **Learnings for future iterations:**
+  - Sample projects identified by `company === 'Sample Data'` marker for filtering in validation
+  - CSV round-trip comparison requires normalizing line endings (\r\n vs \n) and trailing whitespace before comparison
+  - Catalog data (cost codes) can be derived from item-cost CSVs by extracting unique accounting codes
+  - HTMLButtonElement type cast needed for `.disabled` property — use `/** @type {HTMLButtonElement|null} */` pattern
+  - Progress bar pattern: track steps with counter, update width% in onProgress callback
+---
+
+## 2026-03-18 - US-037
+- What was implemented: Estimate templates and cloning — create templates from finalized estimates, create projects from templates, clone existing projects. Templates capture all estimate data (scopes, material costs, equipment/travel, etc.) plus catalog version pins.
+- Files changed: src/templates.js (new), src/app.js (imports, route, renderTemplates, updated project creation modal with blank/template/clone options), index.html (Templates nav link), prd.json (US-037 passes: true)
+- **Learnings for future iterations:**
+  - Templates stored as array in single `estimates` store record keyed by `templates` — avoids needing a new IndexedDB object store
+  - Clone/template data copy: strip `id`, `createdAt`, `updatedAt` from source records, set new key as `{prefix}_{newProjectId}`
+  - Project creation modal extended with mode selector (blank/template/clone) using hidden input fields for mode and source ID
+  - `ESTIMATE_KEY_PREFIXES` from db.js lists all 19 data prefixes — reuse for snapshot/restore/clone operations
 ---
