@@ -1,13 +1,13 @@
 {
   "project": "ExcelEstimates",
   "branchName": "ralph/estimate-app",
-  "description": "Construction Estimate Web Application — a data-driven, scope-based estimation tool built as a self-contained browser app (HTML/JS/CSS, IndexedDB, no server). Estimates are structured around scopes of work, configurable calculation templates, and named formulas rather than mirroring Excel sheet layouts. Every calculated value must be explainable to the estimator in human-readable language.",
+  "description": "Construction Estimate Web Application \u2014 a data-driven, scope-based estimation tool built as a self-contained browser app (HTML/JS/CSS, IndexedDB, no server). Estimates are structured around scopes of work, configurable calculation templates, and named formulas rather than mirroring Excel sheet layouts. Every calculated value must be explainable to the estimator in human-readable language.",
   "architecturePrinciples": [
     "This is a tool for estimators. Every screen, every input, every output must be understandable to someone pricing a construction job. If an estimator can't explain to their boss why a number is what it is, the tool has failed.",
-    "Configurers define the rules; estimators apply them. Configurers can add new trades and cost models without code changes. Estimators can't accidentally break the calculation logic, but they can see through it — every output is traceable back to their inputs.",
-    "Formulas are DATA, not code. Cost calculation rules are stored and versioned, not hardcoded in JS modules. Implementation is unconstrained — use any representation that works — but stored definitions must be inspectable and the engine must produce identical output for identical input.",
-    "Every output must be explainable. Any calculated value can be expanded into a plain-English sentence: 'Material cost = 501 bags × $5.00/bag = $2,505.00 (rounded up from 500.7 bags across 22 takeoff records, after 5% waste)'.",
-    "Scopes organize work, calculation templates define cost rules, formulas are the atoms. This is the hierarchy — not Excel sheets.",
+    "Configurers define the rules; estimators apply them. Configurers can add new trades and cost models without code changes. Estimators can't accidentally break the calculation logic, but they can see through it \u2014 every output is traceable back to their inputs.",
+    "Formulas are DATA, not code. Cost calculation rules are stored and versioned, not hardcoded in JS modules. Implementation is unconstrained \u2014 use any representation that works \u2014 but stored definitions must be inspectable and the engine must produce identical output for identical input.",
+    "Every output must be explainable. Any calculated value can be expanded into a plain-English sentence: 'Material cost = 501 bags \u00d7 $5.00/bag = $2,505.00 (rounded up from 500.7 bags across 22 takeoff records, after 5% waste)'.",
+    "Scopes organize work, calculation templates define cost rules, formulas are the atoms. This is the hierarchy \u2014 not Excel sheets.",
     "Incremental recalculation, not full recomputation. When an input changes, only the affected calculations and their downstream dependents recalculate.",
     "Scope-level rounding. Per-record cost quantities are fractional; rounding (CEIL) happens once at scope-level aggregation to avoid overestimation.",
     "Immutable versioning. Estimate versions pin catalog versions and calculation template snapshots. Historical versions are always reproducible.",
@@ -16,7 +16,7 @@
     "Verification in clicks, not hours. Sample data and pre-built scenarios ship with the app. A new user can load a complete working estimate with two clicks and explore every feature. Detailed configuration is available but never required to see the app work."
   ],
   "roles": {
-    "estimator": "The primary user. Prices construction jobs by selecting scopes, importing takeoff data, configuring calculation inputs, and reviewing outputs. Must understand what every number means and how their choices affect the total. Does NOT define calculation rules — uses the ones configurers have set up.",
+    "estimator": "The primary user. Prices construction jobs by selecting scopes, importing takeoff data, configuring calculation inputs, and reviewing outputs. Must understand what every number means and how their choices affect the total. Does NOT define calculation rules \u2014 uses the ones configurers have set up.",
     "configurer": "An advanced user (often a senior estimator or admin) who defines the cost rules the system uses. Creates scope types, builds calculation templates with named formulas and line item rules, and wires up calculation dependencies. Their work becomes available to all estimators without code changes."
   },
   "domainConcepts": {
@@ -24,8 +24,8 @@
     "configurationLayer": {
       "ScopeDefinition": "A reusable template for a type of work (e.g., 'Gypsum Underlayment', 'Sound Mat', 'Roof Deck'). Has a category, default calculation templates, and takeoff category matching rules. Created by configurers, selected by estimators.",
       "CalculationTemplate": "A reusable, versioned set of rules for computing costs within a scope. Examples: 'Gypsum Cladding', 'Wage Burden Calculator', 'Material Tax'. Contains named formulas and line item rules. Created by configurers in the template builder UI. Internal representation is an implementation choice.",
-      "Formula": "A named computation within a calculation template. Three kinds: INPUT (what the estimator provides — e.g., SquareFeetage, WastePercent), INTERMEDIATE (internal math the estimator doesn't normally see — e.g., BagsRequired = SquareFeetage / CoveragePerBag), OUTPUT (the final values that become line item fields or feed downstream calculations). Every formula has a human-readable description.",
-      "LineItemRule": "A rule within a calculation template that says 'this calculation produces a line item'. Specifies: item name, cost code, item type (MATERIAL, LABOR, EQUIPMENT, TRAVEL, OVERHEAD), and output mappings — which formula results map to quantity, unit_rate, cost_quantity, and waste_factor on the generated line item.",
+      "Formula": "A named computation within a calculation template. Three kinds: INPUT (what the estimator provides \u2014 e.g., SquareFeetage, WastePercent), INTERMEDIATE (internal math the estimator doesn't normally see \u2014 e.g., BagsRequired = SquareFeetage / CoveragePerBag), OUTPUT (the final values that become line item fields or feed downstream calculations). Every formula has a human-readable description.",
+      "LineItemRule": "A rule within a calculation template that says 'this calculation produces a line item'. Specifies: item name, cost code, item type (MATERIAL, LABOR, EQUIPMENT, TRAVEL, OVERHEAD), and output mappings \u2014 which formula results map to quantity, unit_rate, cost_quantity, and waste_factor on the generated line item.",
       "CalculationDependency": "A wiring between two calculation templates: one's output formula feeds another's input formula. Example: Gypsum Cladding's MaterialSubtotal output feeds Material Tax's MaterialSubtotal input. The configurer defines these; the estimator sees a flow diagram.",
       "CatalogVersion": "An immutable snapshot of reference data (cost codes, material codes, wage rates). Created when catalog data changes. Pinned per estimate version for reproducibility."
     },
@@ -34,23 +34,23 @@
       "EstimateVersion": "An immutable snapshot of all estimate state. One 'working' version is editable; previous versions are read-only. Pins catalog versions and calculation template snapshots.",
       "ScopeSelection": "The estimator's choice to include a scope for this project. Selecting a scope activates its default calculations.",
       "ActiveCalculation": "A scope-specific, configured instance of a calculation template within an estimate version. The estimator sets input values (or assigns takeoff data), and the system computes output values with explanations. Has a 'needs recalculation' flag for incremental updates.",
-      "LineItem": "An immutable cost record generated from a calculation. Has: cost_code, item_name, quantity, cost_quantity (waste-applied), unit_rate, extended_amount, item_type, explanation. The primary unit of cost data — everything aggregates from line items.",
+      "LineItem": "An immutable cost record generated from a calculation. Has: cost_code, item_name, quantity, cost_quantity (waste-applied), unit_rate, extended_amount, item_type, explanation. The primary unit of cost data \u2014 everything aggregates from line items.",
       "TakeoffFile": "An uploaded CSV (item-cost or Construct Connect format). Parsed into records grouped by partitions (logical groupings by scope or sheet).",
       "RecordPartition": "A group of takeoff records assigned to a specific calculation within a scope. The estimator assigns partitions to calculations; each partition feeds one calculation's input."
     }
   },
   "uxGuidance": {
     "principle": "The app should be usable without reading a manual. Every screen guides the user through what it does, what to do next, and what each input means. A first-time user should be productive within minutes by following the built-in guidance and sample data.",
-    "pageHeaders": "Every page/view has a brief header (1-2 sentences) explaining its purpose and the user's task. Example: the Scope Definition page says 'Select which types of work apply to this project. Each scope you select will generate its own set of calculations and line items.' These are not modal tutorials — they're always-visible inline text at the top of the content area.",
+    "pageHeaders": "Every page/view has a brief header (1-2 sentences) explaining its purpose and the user's task. Example: the Scope Definition page says 'Select which types of work apply to this project. Each scope you select will generate its own set of calculations and line items.' These are not modal tutorials \u2014 they're always-visible inline text at the top of the content area.",
     "inputGuidance": "Every input field has: (1) a clear label, (2) a hint/placeholder showing expected format or example value (e.g., 'e.g., 2500' or 'Square feet of wall area'), (3) a unit label where applicable (SF, %, $/bag). For formula inputs in the template builder, show a live preview of what the estimator will see.",
     "emptyStates": "When a list or view is empty, never show a blank page. Show a message explaining what belongs here and a prominent action button. Example: empty Scope Configuration shows 'No calculations configured for this scope yet. Add a calculation template to start computing costs.' with an 'Add Calculation' button. Empty takeoff data shows 'No takeoff data imported. Import a CSV file to get started.' with an 'Import CSV' button.",
-    "tooltipsAndHelp": "Complex concepts (scope-level rounding, calculation dependencies, waste factors, burden rates) have an info icon (ℹ️) next to them that expands a short explanation in plain English. These are inline, not separate help pages.",
+    "tooltipsAndHelp": "Complex concepts (scope-level rounding, calculation dependencies, waste factors, burden rates) have an info icon (\u2139\ufe0f) next to them that expands a short explanation in plain English. These are inline, not separate help pages.",
     "contextualNextSteps": "After completing a major action (importing takeoff data, configuring a scope, running calculations), show a brief summary of what happened and what to do next. Example: after takeoff import, show '245 records imported across 3 scopes. Next: configure calculations for each scope.' with links to the scope configuration pages.",
     "progressIndicators": "The workflow sidebar shows completion status for each stage. Incomplete stages show what's missing. The dashboard shows a 'ready to review' indicator when all required stages are complete.",
-    "errorMessages": "Errors explain what went wrong in user terms, not technical terms. 'Wage rate not found for division FL — check that your Cost Codes catalog has an entry for code 010-680' not 'undefined is not a number'."
+    "errorMessages": "Errors explain what went wrong in user terms, not technical terms. 'Wage rate not found for division FL \u2014 check that your Cost Codes catalog has an entry for code 010-680' not 'undefined is not a number'."
   },
   "sampleDataAndScenarios": {
-    "principle": "The app ships with everything needed to verify all functionality in a few clicks. A new user — whether a developer testing, a configurer evaluating, or an estimator learning — should never need to manually enter data before they can see the app work end to end.",
+    "principle": "The app ships with everything needed to verify all functionality in a few clicks. A new user \u2014 whether a developer testing, a configurer evaluating, or an estimator learning \u2014 should never need to manually enter data before they can see the app work end to end.",
     "quickStart": {
       "description": "A single 'Load Sample Data' button on the home page (and on any empty-state screen) loads a complete working environment: catalogs, scope definitions, calculation templates, and one or more sample estimates at various stages of completion.",
       "contents": [
@@ -59,7 +59,7 @@
         "Wage rate catalog (220 entries) with burden calculations pre-loaded",
         "3-5 scope definitions (Gypsum Underlayment, Sound Mat, Equipment & Travel, Roof Deck, Floor Systems) with default calculation templates wired up",
         "7+ calculation templates (Gypsum Cladding, Sound Mat, Wage Burden, Material Tax, Labor/Burden Split, Equipment Rental, Travel) fully configured with formulas and line item rules",
-        "Calculation dependencies pre-wired (Material → Tax, Labor → Burden Split)"
+        "Calculation dependencies pre-wired (Material \u2192 Tax, Labor \u2192 Burden Split)"
       ]
     },
     "sampleEstimates": [
@@ -75,7 +75,7 @@
       },
       {
         "name": "Home2 Suites Hotel (In Progress)",
-        "purpose": "Partially complete estimate — scopes selected, takeoff imported, but some calculations not yet configured. Use to verify: workflow stages, scope configuration, recalculation flow, what 'incomplete' looks like.",
+        "purpose": "Partially complete estimate \u2014 scopes selected, takeoff imported, but some calculations not yet configured. Use to verify: workflow stages, scope configuration, recalculation flow, what 'incomplete' looks like.",
         "scopes": [
           "Gypsum Underlayment",
           "Sound Mat",
@@ -97,24 +97,24 @@
     "walkthrough": {
       "description": "A guided scenario the user can follow to exercise the full workflow. Available as an in-app checklist (not a separate document) accessible from the home page.",
       "steps": [
-        "1. Load sample data (one click — populates catalogs, templates, scope definitions)",
+        "1. Load sample data (one click \u2014 populates catalogs, templates, scope definitions)",
         "2. Create a new project ('Test Project', any company/date)",
         "3. Select scopes: Gypsum Underlayment + Sound Mat",
-        "4. Import the sample takeoff CSV (provided with sample data — auto-detects scopes)",
-        "5. Navigate to Scope Configuration for Gypsum — see default calculations with takeoff data assigned",
-        "6. Adjust WastePercent from 5% to 8% — see outputs recalculate with explanations",
-        "7. Navigate to Material Takeoff — see line items with drill-down explanations",
-        "8. Navigate to Cost Budget — see aggregated costs, click to expand to source line items",
-        "9. Navigate to Dashboard — see summary cards, click any number to drill down",
+        "4. Import the sample takeoff CSV (provided with sample data \u2014 auto-detects scopes)",
+        "5. Navigate to Scope Configuration for Gypsum \u2014 see default calculations with takeoff data assigned",
+        "6. Adjust WastePercent from 5% to 8% \u2014 see outputs recalculate with explanations",
+        "7. Navigate to Material Takeoff \u2014 see line items with drill-down explanations",
+        "8. Navigate to Cost Budget \u2014 see aggregated costs, click to expand to source line items",
+        "9. Navigate to Dashboard \u2014 see summary cards, click any number to drill down",
         "10. Create a version snapshot, change an input, compare versions"
       ]
     },
     "sampleCSVFiles": {
       "description": "The sample data includes downloadable/importable CSV files so the estimator doesn't need external files to test import functionality.",
       "files": [
-        "sample-takeoff-bailey-berkman.csv — 200 rows, item-cost format, 2 scopes (gypsum + sound mat)",
-        "sample-takeoff-construct-connect.csv — Construct Connect format with bid area tiers",
-        "sample-takeoff-large.csv — 2000+ rows for performance testing"
+        "sample-takeoff-bailey-berkman.csv \u2014 200 rows, item-cost format, 2 scopes (gypsum + sound mat)",
+        "sample-takeoff-construct-connect.csv \u2014 Construct Connect format with bid area tiers",
+        "sample-takeoff-large.csv \u2014 2000+ rows for performance testing"
       ]
     },
     "verificationMode": {
@@ -150,37 +150,37 @@
         "Catalog versioning: createCatalogVersion(type, data, author, summary) creates an immutable snapshot with parentVersionId chain",
         "Recalculation flag helpers: markNeedsRecalculation(entityType, id), clearRecalculation(entityType, id), getEntitiesNeedingRecalculation(entityType)",
         "Content-addressed line items: computeLineItemHash(...) returns a stable hash; putLineItem() deduplicates by hash",
-        "Audit log: logAuditEvent(action, entityType, entityId, versionId, userId, diff) — append-only",
+        "Audit log: logAuditEvent(action, entityType, entityId, versionId, userId, diff) \u2014 append-only",
         "All functions return Promises",
         "Typecheck passes"
       ],
       "priority": 2,
       "passes": true,
-      "notes": "Store structure should support the domain concepts — how it's organized internally is an implementation choice. Calculation template versions enable immutable snapshots pinned per estimate version."
+      "notes": "Store structure should support the domain concepts \u2014 how it's organized internally is an implementation choice. Calculation template versions enable immutable snapshots pinned per estimate version."
     },
     {
       "id": "US-003",
-      "title": "Calculation engine — evaluation with explainability",
+      "title": "Calculation engine \u2014 evaluation with explainability",
       "description": "As a developer, I need a calculation engine that evaluates named formulas AND produces human-readable explanations of every result.",
       "acceptanceCriteria": [
-        "engine.js module with: evaluateFormula(formulaDef, inputValues, catalogs) → { value, explanation }",
+        "engine.js module with: evaluateFormula(formulaDef, inputValues, catalogs) \u2192 { value, explanation }",
         "Support operations: arithmetic (+, -, *, /, ^), functions (CEIL, FLOOR, ROUND, MIN, MAX, ABS, IF, SUM), catalog lookups, unit conversion (via factor_to_base ratios)",
-        "Formula classification: input, intermediate, output — stored on the formula definition",
+        "Formula classification: input, intermediate, output \u2014 stored on the formula definition",
         "PERCENT handling: values stored human-facing (5 = 5%); engine divides by 100 before arithmetic. Explanation shows '5%' not '0.05'",
         "Unit-of-measure tracking: each value carries a UOM; engine validates dimensional consistency and converts via factor_to_base ratios",
-        "Explanation output is a human-readable string: 'Extended Cost = Cost Quantity × Unit Rate = CEIL(500.7) bags × $5.00/bag = 501 × $5.00 = $2,505.00'",
-        "Explanation labels value sources: user-entered, calculated, catalog lookup, takeoff record — so the estimator knows where every number came from",
-        "evaluateAll(formulas[], inputValues, catalogs) → { values: {name: value}, explanations: {name: string}, evaluationOrder: string[] }",
+        "Explanation output is a human-readable string: 'Extended Cost = Cost Quantity \u00d7 Unit Rate = CEIL(500.7) bags \u00d7 $5.00/bag = 501 \u00d7 $5.00 = $2,505.00'",
+        "Explanation labels value sources: user-entered, calculated, catalog lookup, takeoff record \u2014 so the estimator knows where every number came from",
+        "evaluateAll(formulas[], inputValues, catalogs) \u2192 { values: {name: value}, explanations: {name: string}, evaluationOrder: string[] }",
         "Incremental evaluation: evaluateChanged(formulas[], previousValues, changedInputs) recalculates only the affected downstream formulas",
         "Dependency ordering: formulas evaluated in correct order; cycle detection throws descriptive error",
         "Deterministic: same inputs always produce identical outputs; no ambient state, randomness, or time-dependent values",
-        "Pure function: compute(inputs, catalogs, formulas) → outputs",
-        "Internal representation of formulas is unconstrained — use whatever works as long as the above contracts are met",
+        "Pure function: compute(inputs, catalogs, formulas) \u2192 outputs",
+        "Internal representation of formulas is unconstrained \u2014 use whatever works as long as the above contracts are met",
         "Typecheck passes"
       ],
       "priority": 3,
       "passes": true,
-      "notes": "This replaces the old engine.js. Key difference: formulas are data (stored alongside calculation templates), not hardcoded JS functions. Every evaluation produces an explanation string alongside the numeric result. HOW formulas are represented internally is an implementation choice — what matters is that output is deterministic and explainable to an estimator."
+      "notes": "This replaces the old engine.js. Key difference: formulas are data (stored alongside calculation templates), not hardcoded JS functions. Every evaluation produces an explanation string alongside the numeric result. HOW formulas are represented internally is an implementation choice \u2014 what matters is that output is deterministic and explainable to an estimator."
     },
     {
       "id": "US-004",
@@ -189,7 +189,7 @@
       "acceptanceCriteria": [
         "Cost code schema: code (e.g., '010-680'), description, division, account_group, cost_category (MATERIAL, LABOR, EQUIPMENT, SUBCONTRACTOR, TRAVEL, OVERHEAD, OTHER)",
         "CRUD operations with immutable catalog versioning",
-        "CSV import: importCostCodesFromCSV(csvString) — handles quoted fields, creates new catalog version",
+        "CSV import: importCostCodesFromCSV(csvString) \u2014 handles quoted fields, creates new catalog version",
         "UI at #/catalogs/cost-codes: searchable table with add/edit/delete, version indicator",
         "Empty state: 'No cost codes loaded. Import from CSV or load sample data to get started.' with Import and Load Sample buttons",
         "Page header: 'Cost codes define the accounting structure for your estimates. Each code maps to a division, account group, and cost category.'",
@@ -223,22 +223,22 @@
         "Wage entry schema: trade/classification, base_rate, burden components (FICA, FUTA, SUTA, workers_comp, health_insurance, pension, etc.), burdened_rate (computed)",
         "CRUD with immutable catalog versioning",
         "Burden calculation uses the same engine as any other calculation template (not hardcoded)",
-        "Each burden component shows its formula and value in the UI: 'FICA = Base Rate × 7.65% = $34.25 × 7.65% = $2.62'",
+        "Each burden component shows its formula and value in the UI: 'FICA = Base Rate \u00d7 7.65% = $34.25 \u00d7 7.65% = $2.62'",
         "UI at #/catalogs/wage-calculator: table with expandable burden breakdown per row",
         "Typecheck passes"
       ],
       "priority": 6,
       "passes": true,
-      "notes": "Burden calculation reuses the calculation engine — it's a calculation template like any other. The explanation feature makes wage buildups transparent to the estimator. Sample data includes 220 pre-loaded wage entries. Each burden component row should have an info icon explaining what that component is (e.g., 'FICA: Federal Insurance Contributions Act — employer's share of Social Security and Medicare taxes, currently 7.65% of gross wages')."
+      "notes": "Burden calculation reuses the calculation engine \u2014 it's a calculation template like any other. The explanation feature makes wage buildups transparent to the estimator. Sample data includes 220 pre-loaded wage entries. Each burden component row should have an info icon explaining what that component is (e.g., 'FICA: Federal Insurance Contributions Act \u2014 employer's share of Social Security and Medicare taxes, currently 7.65% of gross wages')."
     },
     {
       "id": "US-007",
-      "title": "Scope definitions — reusable work type templates",
+      "title": "Scope definitions \u2014 reusable work type templates",
       "description": "As a configurer, I need to define reusable scope types so estimators can select which types of work apply to a project.",
       "acceptanceCriteria": [
         "Scope definition schema: code (e.g., 'gypsum-underlayment'), name, description, category (e.g., 'Interiors', 'Structure', 'Demolition'), takeoff_categories (which takeoff data matches this scope), default calculation templates (auto-activated when scope is selected)",
         "CRUD operations at #/scope-definitions",
-        "Scope definitions are NOT project-specific — they're reusable templates available to all estimators",
+        "Scope definitions are NOT project-specific \u2014 they're reusable templates available to all estimators",
         "Each scope definition specifies which calculation templates are its defaults",
         "Category-based grouping in the UI (accordion or tabs by category)",
         "Typecheck passes"
@@ -249,12 +249,12 @@
     },
     {
       "id": "US-008",
-      "title": "Calculation templates — configurer-defined cost rules",
+      "title": "Calculation templates \u2014 configurer-defined cost rules",
       "description": "As a configurer, I need to create reusable calculation templates with named formulas and line item rules so that cost calculations are data-driven and available to estimators without code changes.",
       "acceptanceCriteria": [
         "Calculation template schema: name, description, version, is_active, applicable scope categories (which scope types can use this template)",
         "Formula schema within a template: name, human_description (e.g., 'Bags needed = square footage divided by coverage per bag'), classification (input | intermediate | output), unit_of_measure, default_value. Internal representation of the formula logic is an implementation choice.",
-        "Line item rule schema within a template: item_name, cost_code, account_group, item_type (MATERIAL | LABOR | EQUIPMENT | TRAVEL | OVERHEAD), source_record_field (optional: read from takeoff), constant_quantity (for fixed items), output mappings — which formula results map to quantity, unit_rate, cost_quantity, and waste_factor on the generated line item",
+        "Line item rule schema within a template: item_name, cost_code, account_group, item_type (MATERIAL | LABOR | EQUIPMENT | TRAVEL | OVERHEAD), source_record_field (optional: read from takeoff), constant_quantity (for fixed items), output mappings \u2014 which formula results map to quantity, unit_rate, cost_quantity, and waste_factor on the generated line item",
         "Input formulas: appear as fields in the estimator UI for user entry or takeoff-derived values",
         "Intermediate formulas: internal calculations, hidden from the estimator unless they drill down into an explanation",
         "Output formulas: final values that become line item fields or feed downstream calculations",
@@ -265,24 +265,24 @@
       ],
       "priority": 8,
       "passes": true,
-      "notes": "THIS IS THE KEY ARCHITECTURAL CHANGE. Instead of hardcoded JS modules per Excel sheet, cost calculations are defined by configurers as reusable templates. A configurer builds 'Gypsum Cladding' with formulas for BagsRequired, WastePercent, BagsWithWaste and line item rules that map those outputs to a 'Gypsum Bags (MATERIAL)' line item. Estimators then use this template within their scopes. How the formula logic is stored internally (closures, strings, trees, etc.) is an implementation detail — what matters is that configurers can build them in the UI and estimators get correct, explained outputs. The template builder should have inline guidance: 'Input formulas are what estimators fill in. Intermediate formulas are internal math. Output formulas become line item values or feed downstream calculations.' Each formula field should have a placeholder showing an example (e.g., 'SquareFeetage / CoveragePerBag'). Sample data includes 7+ pre-built templates so configurers can see working examples before building their own."
+      "notes": "THIS IS THE KEY ARCHITECTURAL CHANGE. Instead of hardcoded JS modules per Excel sheet, cost calculations are defined by configurers as reusable templates. A configurer builds 'Gypsum Cladding' with formulas for BagsRequired, WastePercent, BagsWithWaste and line item rules that map those outputs to a 'Gypsum Bags (MATERIAL)' line item. Estimators then use this template within their scopes. How the formula logic is stored internally (closures, strings, trees, etc.) is an implementation detail \u2014 what matters is that configurers can build them in the UI and estimators get correct, explained outputs. The template builder should have inline guidance: 'Input formulas are what estimators fill in. Intermediate formulas are internal math. Output formulas become line item values or feed downstream calculations.' Each formula field should have a placeholder showing an example (e.g., 'SquareFeetage / CoveragePerBag'). Sample data includes 7+ pre-built templates so configurers can see working examples before building their own."
     },
     {
       "id": "US-009",
-      "title": "Calculation dependencies — wiring outputs to downstream inputs",
-      "description": "As a configurer, I need to wire one calculation's output to another's input so that multi-step cost flows are modeled (e.g., Material → Tax, Labor → Burden Split).",
+      "title": "Calculation dependencies \u2014 wiring outputs to downstream inputs",
+      "description": "As a configurer, I need to wire one calculation's output to another's input so that multi-step cost flows are modeled (e.g., Material \u2192 Tax, Labor \u2192 Burden Split).",
       "acceptanceCriteria": [
         "Dependency wiring: upstream calculation's output formula feeds downstream calculation's input formula",
         "Evaluation ordering: getEvaluationOrder(scopeCalculations) returns calculations in dependency-safe order",
         "Cycle detection: attempting to create a circular dependency throws a descriptive error",
         "Downstream recalculation: when an upstream calculation's outputs change, all downstream dependents are flagged for recalculation",
         "Upstream outputs are scalar (aggregated across all records). Per-record chaining is not supported in v1.",
-        "Estimator-facing: flow diagram showing how calculations within a scope connect — the estimator can see that changing material costs will ripple into the tax calculation",
+        "Estimator-facing: flow diagram showing how calculations within a scope connect \u2014 the estimator can see that changing material costs will ripple into the tax calculation",
         "Typecheck passes"
       ],
       "priority": 9,
       "passes": true,
-      "notes": "This replaces the implicit sheet-to-sheet data flow in the Excel model. Example chains: Gypsum Cladding → Material Tax (adds sales tax to material cost). Travel → Equipment Depreciation. Labor → Labor/Burden Split (62/38 split). Configurers wire these up; estimators see the flow and understand what affects what. The flow diagram should label each edge with what value flows (e.g., 'MaterialSubtotal → $45,000'). Sample data includes pre-wired dependencies so users can see working examples."
+      "notes": "This replaces the implicit sheet-to-sheet data flow in the Excel model. Example chains: Gypsum Cladding \u2192 Material Tax (adds sales tax to material cost). Travel \u2192 Equipment Depreciation. Labor \u2192 Labor/Burden Split (62/38 split). Configurers wire these up; estimators see the flow and understand what affects what. The flow diagram should label each edge with what value flows (e.g., 'MaterialSubtotal \u2192 $45,000'). Sample data includes pre-wired dependencies so users can see working examples."
     },
     {
       "id": "US-010",
@@ -307,11 +307,11 @@
     },
     {
       "id": "US-011",
-      "title": "Workflow stages — guided estimation process",
+      "title": "Workflow stages \u2014 guided estimation process",
       "description": "As an estimator, I want a guided workflow that tells me what steps to complete for each scope, in what order, so I know where I am and what's next.",
       "acceptanceCriteria": [
         "Workflow stage schema: code, label, display_order, is_scope_based (if true, one stage per selected scope), scope_category (filter), dependencies (list of prerequisite stage codes), is_required",
-        "Default workflow stages (in order): Overview → Scope Definition → [per-scope: Scope Configuration, Material Takeoff, Labor] → Equipment & Travel → Overhead & Profit → Review",
+        "Default workflow stages (in order): Overview \u2192 Scope Definition \u2192 [per-scope: Scope Configuration, Material Takeoff, Labor] \u2192 Equipment & Travel \u2192 Overhead & Profit \u2192 Review",
         "Scope-based stages are dynamically generated: selecting 'Gypsum Underlayment' and 'Sound Mat' creates separate 'Material Takeoff - Gypsum' and 'Material Takeoff - Sound Mat' stages",
         "Stage completion tracking: each stage has an is_completed flag, can only be completed when prerequisites are met",
         "Navigation sidebar (within a project) shows all stages with completion status indicators",
@@ -320,7 +320,7 @@
       ],
       "priority": 11,
       "passes": true,
-      "notes": "Replaces flat navigation (Material Cost Entry, Consolidated L&M, etc.) with a structured workflow. The estimator sees meaningful steps ('Material Takeoff - Gypsum Underlayment') not Excel sheet names. Each stage in the sidebar should show a brief tooltip on hover explaining what that step involves. Incomplete stages should show what's needed: 'Awaiting takeoff data import' or 'Configure calculation inputs'. The workflow sidebar header should say: 'Complete each step in order. Some steps depend on earlier ones — the system will tell you if prerequisites are missing.'"
+      "notes": "Replaces flat navigation (Material Cost Entry, Consolidated L&M, etc.) with a structured workflow. The estimator sees meaningful steps ('Material Takeoff - Gypsum Underlayment') not Excel sheet names. Each stage in the sidebar should show a brief tooltip on hover explaining what that step involves. Incomplete stages should show what's needed: 'Awaiting takeoff data import' or 'Configure calculation inputs'. The workflow sidebar header should say: 'Complete each step in order. Some steps depend on earlier ones \u2014 the system will tell you if prerequisites are missing.'"
     },
     {
       "id": "US-012",
@@ -341,17 +341,17 @@
       ],
       "priority": 12,
       "passes": true,
-      "notes": "Scope detection replaces the old flat import. Instead of dumping all rows into one table, records are grouped by scope and linked to calculations. The estimator understands: 'these 45 rows are gypsum takeoff, these 12 are sound mat'. The import dialog should guide step by step: (1) 'Select a CSV file to import' with format hints and a link to download a sample CSV, (2) 'Review detected scopes — the system matched records to scopes based on the Scope column and cost code ranges. Adjust if needed.' (3) 'Import complete: 245 records across 3 scopes. Next: configure calculations for each scope.' Sample CSV files are included with the sample data so users can test import without needing external files."
+      "notes": "Scope detection replaces the old flat import. Instead of dumping all rows into one table, records are grouped by scope and linked to calculations. The estimator understands: 'these 45 rows are gypsum takeoff, these 12 are sound mat'. The import dialog should guide step by step: (1) 'Select a CSV file to import' with format hints and a link to download a sample CSV, (2) 'Review detected scopes \u2014 the system matched records to scopes based on the Scope column and cost code ranges. Adjust if needed.' (3) 'Import complete: 245 records across 3 scopes. Next: configure calculations for each scope.' Sample CSV files are included with the sample data so users can test import without needing external files."
     },
     {
       "id": "US-013",
-      "title": "Per-scope calculation setup — inputs, takeoff assignment, and explained outputs",
+      "title": "Per-scope calculation setup \u2014 inputs, takeoff assignment, and explained outputs",
       "description": "As an estimator, I want to configure the calculations within each scope: assign takeoff data, enter input values, and see explained outputs so I understand how my inputs affect costs.",
       "acceptanceCriteria": [
         "UI at #/project/{id}/scope/{scopeCode}/config: shows all active calculations for this scope",
         "Each calculation card shows: template name, version, input count, output count",
         "Expandable inputs section: for each input formula, show either a numeric field (for scalar inputs like WastePercent) or a takeoff partition picker (for data-derived inputs like SquareFeetage) with aggregated quantity preview",
-        "Expandable outputs section: for each output formula, show the calculated value with its explanation string — the estimator sees 'Bags With Waste = 78.1 × (1 + 5%) = 82.0 bags', not just '82.0'",
+        "Expandable outputs section: for each output formula, show the calculated value with its explanation string \u2014 the estimator sees 'Bags With Waste = 78.1 \u00d7 (1 + 5%) = 82.0 bags', not just '82.0'",
         "Add calculation button: pick from available templates (filtered by scope category), activates it with default input values",
         "Remove calculation button (with confirmation if it has downstream dependents)",
         "Takeoff assignment: for data-derived inputs, checkboxes to select which takeoff partitions feed this calculation; shows aggregated quantity from selected partitions",
@@ -361,21 +361,21 @@
       ],
       "priority": 13,
       "passes": true,
-      "notes": "This is where the estimator does most of their work. Instead of editing cells in a spreadsheet, they configure named inputs on named calculations and see outputs with plain-English explanations. They can see exactly how changing WastePercent from 5% to 8% changes the bag count and the total cost. Page header: 'Configure the calculations for this scope. Each calculation has inputs you provide and outputs the system computes. Expand any calculation to see its inputs and results.' Each input field should have: a label (e.g., 'Waste Percent'), a hint (e.g., 'Typical range: 3-10%'), a unit label (e.g., '%'), and the current default value pre-filled. Outputs should show both the value and the explanation inline — not hidden behind a click. When the estimator changes an input, highlight which outputs changed and show a brief 'recalculated' indicator."
+      "notes": "This is where the estimator does most of their work. Instead of editing cells in a spreadsheet, they configure named inputs on named calculations and see outputs with plain-English explanations. They can see exactly how changing WastePercent from 5% to 8% changes the bag count and the total cost. Page header: 'Configure the calculations for this scope. Each calculation has inputs you provide and outputs the system computes. Expand any calculation to see its inputs and results.' Each input field should have: a label (e.g., 'Waste Percent'), a hint (e.g., 'Typical range: 3-10%'), a unit label (e.g., '%'), and the current default value pre-filled. Outputs should show both the value and the explanation inline \u2014 not hidden behind a click. When the estimator changes an input, highlight which outputs changed and show a brief 'recalculated' indicator."
     },
     {
       "id": "US-014",
-      "title": "Calculation engine — from inputs to explained line items",
+      "title": "Calculation engine \u2014 from inputs to explained line items",
       "description": "As a developer, I need the evaluation pipeline that takes configured calculations + takeoff records and produces explained line items.",
       "acceptanceCriteria": [
-        "evaluateCalculation(activeCalc, partitionRecords, catalogs) → { lineItems[], calculatedOutputs{}, explanations{} }",
+        "evaluateCalculation(activeCalc, partitionRecords, catalogs) \u2192 { lineItems[], calculatedOutputs{}, explanations{} }",
         "For each line item rule in the template, for each record in the assigned takeoff partitions: evaluate the mapped formulas, generate a line item",
         "Line item fields: cost_code, account_group, item_name, item_type, quantity, cost_quantity (waste-applied), unit_rate, extended_amount, uom, waste_percent, explanation_json",
-        "explanation_json stores the human-readable derivation per field: { quantity: 'Bags Required = 2,500 SF / 32 SF/bag = 78.1 bags', cost_quantity: 'Bags With Waste = 78.1 × (1 + 5%) = 82.0 bags', unit_rate: '$5.00/bag (from Material Catalog: Gypsum Board)', extended_amount: '82.0 bags × $5.00/bag = $410.00' }",
+        "explanation_json stores the human-readable derivation per field: { quantity: 'Bags Required = 2,500 SF / 32 SF/bag = 78.1 bags', cost_quantity: 'Bags With Waste = 78.1 \u00d7 (1 + 5%) = 82.0 bags', unit_rate: '$5.00/bag (from Material Catalog: Gypsum Board)', extended_amount: '82.0 bags \u00d7 $5.00/bag = $410.00' }",
         "Rules without source_record_field (scalar items): one line item per rule (e.g., lump-sum travel cost)",
         "Rules with source_record_field (per-record items): one line item per takeoff record",
         "cost_quantity = quantity with waste applied (fractional, NOT rounded per row)",
-        "Scope-level aggregation: CEIL(SUM(cost_quantity)) × unit_rate (rounding happens ONCE after summing across all records in the scope)",
+        "Scope-level aggregation: CEIL(SUM(cost_quantity)) \u00d7 unit_rate (rounding happens ONCE after summing across all records in the scope)",
         "Calculation dependencies: read upstream calculation's outputs as input values for downstream calculations",
         "Incremental: skip calculations that haven't changed; only evaluate those flagged for recalculation",
         "Content-addressed deduplication: line items identified by a stable hash so re-evaluation doesn't create duplicates",
@@ -384,11 +384,11 @@
       ],
       "priority": 14,
       "passes": true,
-      "notes": "This is the core pipeline. What goes in: estimator inputs + takeoff records + catalog data + calculation template rules. What comes out: explained line items. The explanation on each line item is what powers the drill-down — estimators can see exactly why each number is what it is. The explanation must read naturally: 'Bags With Waste = 78.1 bags × (1 + 5% waste) = 82.0 bags' not 'BagsWithWaste = BagsRequired * (1 + WastePercent / 100) = 82.005'."
+      "notes": "This is the core pipeline. What goes in: estimator inputs + takeoff records + catalog data + calculation template rules. What comes out: explained line items. The explanation on each line item is what powers the drill-down \u2014 estimators can see exactly why each number is what it is. The explanation must read naturally: 'Bags With Waste = 78.1 bags \u00d7 (1 + 5% waste) = 82.0 bags' not 'BagsWithWaste = BagsRequired * (1 + WastePercent / 100) = 82.005'."
     },
     {
       "id": "US-015",
-      "title": "Line item views — material, labor, equipment (with drill-down explanations)",
+      "title": "Line item views \u2014 material, labor, equipment (with drill-down explanations)",
       "description": "As an estimator, I want to view line items grouped by scope and cost category, with the ability to drill into any value and see why it's that number.",
       "acceptanceCriteria": [
         "Material Takeoff view at #/project/{id}/material-takeoff: all MATERIAL line items grouped by scope, then by cost code",
@@ -396,7 +396,7 @@
         "Equipment view at #/project/{id}/equipment: all EQUIPMENT + TRAVEL line items grouped by scope",
         "Each row shows: item_name, item_type chip, cost_code, quantity, unit_rate, extended_amount",
         "Expandable rows: per-record breakdown showing each takeoff record's contribution",
-        "Scope subtotals: sum of extended amounts per scope, with scope-level rounding applied (CEIL(SUM(cost_quantity)) × unit_rate)",
+        "Scope subtotals: sum of extended amounts per scope, with scope-level rounding applied (CEIL(SUM(cost_quantity)) \u00d7 unit_rate)",
         "Click any calculated value to open explanation panel showing the human-readable derivation from explanation_json",
         "Multi-level drill-down: click a value in the explanation to see how IT was calculated (follows the formula dependency chain back to user-entered values or catalog lookups)",
         "Color coding: user-entered values (green), calculated values (blue), catalog lookups (gray), takeoff-derived (orange)",
@@ -405,8 +405,8 @@
         "Typecheck passes"
       ],
       "priority": 15,
-      "passes": false,
-      "notes": "Replaces separate Material Cost Entry, Consolidated L&M, and Labor & Material Cost views. Line items are the primary output — viewed by category and grouped by scope. The drill-down explanation is the primary transparency mechanism: estimators can always answer 'why is this number what it is?' Each view should have a header: 'Material costs for this estimate, grouped by scope and cost code. Click any value to see how it was calculated.' The explanation panel should use plain English and show the chain from user inputs → intermediate steps → final value. Empty line item views should say 'No [material/labor/equipment] line items yet. Complete the scope configuration steps to generate costs.'"
+      "passes": true,
+      "notes": "Replaces separate Material Cost Entry, Consolidated L&M, and Labor & Material Cost views. Line items are the primary output \u2014 viewed by category and grouped by scope. The drill-down explanation is the primary transparency mechanism: estimators can always answer 'why is this number what it is?' Each view should have a header: 'Material costs for this estimate, grouped by scope and cost code. Click any value to see how it was calculated.' The explanation panel should use plain English and show the chain from user inputs \u2192 intermediate steps \u2192 final value. Empty line item views should say 'No [material/labor/equipment] line items yet. Complete the scope configuration steps to generate costs.'"
     },
     {
       "id": "US-016",
@@ -419,7 +419,7 @@
         "Each expanded line item shows its explanation (full derivation chain)",
         "Summary row at bottom: total by cost_category (Material, Labor, Equipment, Subcontractor, Travel, Overhead), grand total",
         "Cost budget auto-recalculates when any upstream calculation recalculates",
-        "Export to CSV: deterministic output (same version → byte-identical CSV), logs audit event",
+        "Export to CSV: deterministic output (same version \u2192 byte-identical CSV), logs audit event",
         "Typecheck passes"
       ],
       "priority": 16,
@@ -432,11 +432,11 @@
       "description": "As an estimator, I want a revenue budget that allocates revenue proportionally across scopes based on cost, with gross profit analysis.",
       "acceptanceCriteria": [
         "Revenue budget at #/project/{id}/revenue-budget: table showing revenue allocation per scope",
-        "Revenue allocation formula: line_revenue = line_cost × (scope_price / scope_total_cost)",
+        "Revenue allocation formula: line_revenue = line_cost \u00d7 (scope_price / scope_total_cost)",
         "Scope pricing: estimator enters proposed_price per scope (or total, distributed by cost share)",
         "Each row: scope, cost_category, cost_amount, revenue_amount, gross_profit, gp_percent",
         "Summary: total cost, total revenue, total GP, overall GP%",
-        "Click any revenue figure to see explanation: 'Revenue for Gypsum Labor = $15,000 cost × ($45,000 scope price / $38,000 scope cost) = $17,763.16'",
+        "Click any revenue figure to see explanation: 'Revenue for Gypsum Labor = $15,000 cost \u00d7 ($45,000 scope price / $38,000 scope cost) = $17,763.16'",
         "Typecheck passes"
       ],
       "priority": 17,
@@ -450,15 +450,15 @@
       "acceptanceCriteria": [
         "Overhead & Profit view at #/project/{id}/overhead-profit",
         "Input fields: overhead_rate (%), profit_rate (%), contingency_rate (% optional)",
-        "Calculated values with explanations: overhead_amount = direct_cost_subtotal × overhead_rate, profit_amount = (direct_cost_subtotal + overhead_amount) × profit_rate",
-        "Summary: direct costs → + overhead → + profit → grand total",
+        "Calculated values with explanations: overhead_amount = direct_cost_subtotal \u00d7 overhead_rate, profit_amount = (direct_cost_subtotal + overhead_amount) \u00d7 profit_rate",
+        "Summary: direct costs \u2192 + overhead \u2192 + profit \u2192 grand total",
         "Each calculated value clickable to see its derivation",
         "Changing rates flags dependent calculations/budgets for recalculation",
         "Typecheck passes"
       ],
       "priority": 18,
       "passes": false,
-      "notes": "Overhead and profit are modeled as downstream calculation templates (not hardcoded arithmetic) so the configurer can customize the markup chain for different types of work. Each rate input should have a hint: 'Enter as a percentage (e.g., 15 for 15%)'. The summary should read like a natural breakdown the estimator could show a client: 'Direct Costs: $65,000 + Overhead (12%): $7,800 + Profit (10%): $7,280 = Grand Total: $80,080'. Info icon on 'overhead' explaining: 'Overhead covers indirect costs not tied to a specific scope — office rent, insurance, management salaries, etc.'"
+      "notes": "Overhead and profit are modeled as downstream calculation templates (not hardcoded arithmetic) so the configurer can customize the markup chain for different types of work. Each rate input should have a hint: 'Enter as a percentage (e.g., 15 for 15%)'. The summary should read like a natural breakdown the estimator could show a client: 'Direct Costs: $65,000 + Overhead (12%): $7,800 + Profit (10%): $7,280 = Grand Total: $80,080'. Info icon on 'overhead' explaining: 'Overhead covers indirect costs not tied to a specific scope \u2014 office rent, insurance, management salaries, etc.'"
     },
     {
       "id": "US-019",
@@ -476,7 +476,7 @@
       ],
       "priority": 19,
       "passes": false,
-      "notes": "The estimator's primary landing page. It must feel instant and every number must be drillable. If the estimate has pending recalculations, show a banner: 'Some calculations have changed inputs and need to be recalculated. [Recalculate Now]'. If all stages are complete, show: 'All workflow stages complete. Ready for review.' The dashboard for a sample estimate should be fully populated on load — no configuration needed to see it work."
+      "notes": "The estimator's primary landing page. It must feel instant and every number must be drillable. If the estimate has pending recalculations, show a banner: 'Some calculations have changed inputs and need to be recalculated. [Recalculate Now]'. If all stages are complete, show: 'All workflow stages complete. Ready for review.' The dashboard for a sample estimate should be fully populated on load \u2014 no configuration needed to see it work."
     },
     {
       "id": "US-020",
@@ -502,7 +502,7 @@
         "Recompute button: re-runs full evaluation chain using pinned catalog versions and pinned calculation template versions; produces byte-identical output",
         "If output differs from stored values, flag every differing line item with old vs new value",
         "Version diff: select two versions, see three levels of changes: (1) input changes (scope selections, calculation configs, takeoff data), (2) catalog/template changes, (3) output changes (line item deltas)",
-        "For each output change, trace the cause to the specific input or definition change — the estimator can see 'wage rate increased from $34.25 to $36.00, which changed labor cost by +$2,400'",
+        "For each output change, trace the cause to the specific input or definition change \u2014 the estimator can see 'wage rate increased from $34.25 to $36.00, which changed labor cost by +$2,400'",
         "Summary: count of changes by category, total dollar impact",
         "Diff exportable as CSV",
         "Typecheck passes"
@@ -518,7 +518,7 @@
       "acceptanceCriteria": [
         "Each estimate version shows pinned catalog versions (cost codes, material codes, wage rates)",
         "UI indicates when newer catalog versions are available",
-        "'Preview upgrade' recomputes with newer catalogs and shows the diff (without committing) — the estimator sees 'updating wage rates would increase labor cost by $3,200'",
+        "'Preview upgrade' recomputes with newer catalogs and shows the diff (without committing) \u2014 the estimator sees 'updating wage rates would increase labor cost by $3,200'",
         "'Apply upgrade' creates a new estimate version with updated pins and recomputed outputs",
         "Selective upgrade: update wages but keep material codes, or vice versa",
         "Historical versions always recomputable against their pinned catalogs",
@@ -530,7 +530,7 @@
     },
     {
       "id": "US-023",
-      "title": "Proposal generation — printable client-facing output",
+      "title": "Proposal generation \u2014 printable client-facing output",
       "description": "As an estimator, I want to generate a printable proposal from the estimate data.",
       "acceptanceCriteria": [
         "Proposal view at #/project/{id}/proposal: formatted document showing scope summaries, total price, payment terms, exclusions",
@@ -562,7 +562,7 @@
     },
     {
       "id": "US-025",
-      "title": "Audit trail — append-only event log",
+      "title": "Audit trail \u2014 append-only event log",
       "description": "As an estimator, I want a complete audit trail so I can answer who changed what, when.",
       "acceptanceCriteria": [
         "Every mutation logs: timestamp, user, action type, entity type, entity id, version id, structured diff",
@@ -594,12 +594,12 @@
     },
     {
       "id": "US-027",
-      "title": "Export — cost budget CSV and item-cost CSV",
+      "title": "Export \u2014 cost budget CSV and item-cost CSV",
       "description": "As an estimator, I want to export budget and line item data in standard CSV formats for use in other systems.",
       "acceptanceCriteria": [
-        "Cost budget CSV export: division, account_group, cost_category, amount — sorted by division then account",
+        "Cost budget CSV export: division, account_group, cost_category, amount \u2014 sorted by division then account",
         "Item-cost CSV export: Scope, Area Designation 1-3, Accounting Code, Item Name, Cost Type, Unit Cost, Takeoff Quantity, Purchase Unit, Extended Cost, Measured Quantity, Takeoff Unit, Plan Name, Item Description, Takeoff Name",
-        "Deterministic: same version → byte-identical CSV",
+        "Deterministic: same version \u2192 byte-identical CSV",
         "Export logs audit event with timestamp, format, content hash",
         "Typecheck passes"
       ],
@@ -612,12 +612,12 @@
       "title": "Pre-built calculation templates for common trades",
       "description": "As a developer, I need to seed the system with calculation templates that replicate the Excel formulas for the supported trades, so estimators have working templates out of the box.",
       "acceptanceCriteria": [
-        "Gypsum Cladding template: inputs (SquareFeetage, CoveragePerBag, WastePercent, BagUnitCost), intermediate formulas (BagsRequired = SquareFeetage / CoveragePerBag, BagsWithWaste = BagsRequired × (1 + WastePercent / 100)), outputs (Quantity, CostQuantity, UnitRate). Line item rule: Gypsum Bags (MATERIAL).",
+        "Gypsum Cladding template: inputs (SquareFeetage, CoveragePerBag, WastePercent, BagUnitCost), intermediate formulas (BagsRequired = SquareFeetage / CoveragePerBag, BagsWithWaste = BagsRequired \u00d7 (1 + WastePercent / 100)), outputs (Quantity, CostQuantity, UnitRate). Line item rule: Gypsum Bags (MATERIAL).",
         "Sound Mat template: similar structure for acoustic mat materials",
-        "Wage Burden Calculator: inputs (BaseRate, FICA_Rate, FUTA_Rate, SUTA_Rate, WorkersComp_Rate, HealthInsurance, Pension), intermediate (FICA = BaseRate × FICA_Rate/100, etc.), output (BurdenedRate = BaseRate + sum of burden components)",
-        "Material Tax template: input (MaterialSubtotal from upstream, TaxRate), output (TaxAmount = MaterialSubtotal × TaxRate/100, TotalWithTax). Wired as downstream dependency of material calculations.",
+        "Wage Burden Calculator: inputs (BaseRate, FICA_Rate, FUTA_Rate, SUTA_Rate, WorkersComp_Rate, HealthInsurance, Pension), intermediate (FICA = BaseRate \u00d7 FICA_Rate/100, etc.), output (BurdenedRate = BaseRate + sum of burden components)",
+        "Material Tax template: input (MaterialSubtotal from upstream, TaxRate), output (TaxAmount = MaterialSubtotal \u00d7 TaxRate/100, TotalWithTax). Wired as downstream dependency of material calculations.",
         "Labor/Burden Split template: input (TotalLaborCost from upstream), output (LaborShare = 62%, BurdenShare = 38%). Wired as downstream dependency of labor calculations.",
-        "Equipment Rental template: input (DailyRate, DaysOnSite), output (RentalCost = DailyRate × DaysOnSite). Line item rule: Equipment Rental (EQUIPMENT).",
+        "Equipment Rental template: input (DailyRate, DaysOnSite), output (RentalCost = DailyRate \u00d7 DaysOnSite). Line item rule: Equipment Rental (EQUIPMENT).",
         "Travel template: inputs (MilesPerTrip, Trips, MileageRate, PerDiem, DaysOnSite, CrewSize), outputs (MileageCost, PerDiemCost, TotalTravel). Line item rules: Vehicle Mileage (TRAVEL), Per Diem (TRAVEL).",
         "Each formula has a human_description that produces clear explanations when evaluated",
         "All seeded templates loadable from #/sample-data",
@@ -645,30 +645,30 @@
     },
     {
       "id": "US-030",
-      "title": "Configurer tools — extensible scopes, calculation templates, and cost categories",
+      "title": "Configurer tools \u2014 extensible scopes, calculation templates, and cost categories",
       "description": "As a configurer, I want to define new scope types, calculation templates, and cost categories so the system supports future trades without code changes.",
       "acceptanceCriteria": [
         "Divisions are data-driven entries: code, name, description, associated cost code ranges",
         "Scope definitions are user-definable: custom fields, takeoff category matching, default calculation templates",
         "Cost categories (Material, Labor, Equipment, Subcontractor, Travel, Overhead, Other, and custom) are data-driven with aggregation rules",
         "Calculation templates are fully user-creatable: add formulas, line item rules, and output mappings via the template builder UI",
-        "Formula editor with live preview and explanation preview — the configurer sees exactly what estimators will see",
+        "Formula editor with live preview and explanation preview \u2014 the configurer sees exactly what estimators will see",
         "All configurer changes are versioned with audit trail",
         "Existing estimates are not affected unless explicitly upgraded to new template versions",
         "Typecheck passes"
       ],
       "priority": 30,
       "passes": false,
-      "notes": "The entire point of the architecture: no hardcoded trade logic. A configurer adds a 'Roof Deck' scope type, creates a 'Tectum Panel' calculation template with formulas and line item rules, and estimators can immediately use it on their next project. The configurer tools should guide new configurers: 'Start by exploring the pre-built templates to see how they're structured. Then create your own by cloning an existing template and modifying it, or start from scratch.' The formula editor should show live feedback as the configurer types — both the computed value for sample inputs and the explanation string the estimator will see."
+      "notes": "The entire point of the architecture: no hardcoded trade logic. A configurer adds a 'Roof Deck' scope type, creates a 'Tectum Panel' calculation template with formulas and line item rules, and estimators can immediately use it on their next project. The configurer tools should guide new configurers: 'Start by exploring the pre-built templates to see how they're structured. Then create your own by cloning an existing template and modifying it, or start from scratch.' The formula editor should show live feedback as the configurer types \u2014 both the computed value for sample inputs and the explanation string the estimator will see."
     },
     {
       "id": "US-031",
-      "title": "Floor estimating — geometric quantity calculations",
+      "title": "Floor estimating \u2014 geometric quantity calculations",
       "description": "As an estimator working on multi-story projects, I want floor-level geometric calculations so per-floor quantities are computed and explained.",
       "acceptanceCriteria": [
-        "Floor estimating calculation template: inputs (FloorCount, FloorHeight, PourDepth, SlabThickness, DiameterInches), intermediate geometric formulas (CylinderVolume = PI × (D/12/2)^2 × H / 27, SlabArea, etc.), outputs (TotalVolumeCY, TotalAreaSF)",
+        "Floor estimating calculation template: inputs (FloorCount, FloorHeight, PourDepth, SlabThickness, DiameterInches), intermediate geometric formulas (CylinderVolume = PI \u00d7 (D/12/2)^2 \u00d7 H / 27, SlabArea, etc.), outputs (TotalVolumeCY, TotalAreaSF)",
         "Per-floor record expansion: each floor is a record in a takeoff partition, calculation evaluates per-floor",
-        "Explanation: 'Concrete Volume for Floor 3 = PI × (18\"/12/2)² × 10' / 27 = 1.45 CY'",
+        "Explanation: 'Concrete Volume for Floor 3 = PI \u00d7 (18\"/12/2)\u00b2 \u00d7 10' / 27 = 1.45 CY'",
         "Floor quantity outputs feed downstream material calculations via dependency wiring",
         "Heavy computation (>10K records) runs in Web Worker",
         "Only shown for projects with floor-level scope definitions",
@@ -676,7 +676,7 @@
       ],
       "priority": 31,
       "passes": false,
-      "notes": "Floor estimating is just another calculation template with geometric formulas — not a special-cased module. A configurer could build a similar template for any geometric quantity calculation."
+      "notes": "Floor estimating is just another calculation template with geometric formulas \u2014 not a special-cased module. A configurer could build a similar template for any geometric quantity calculation."
     },
     {
       "id": "US-032",
@@ -695,7 +695,7 @@
     },
     {
       "id": "US-033",
-      "title": "Review stage — pre-submission checklist and approval",
+      "title": "Review stage \u2014 pre-submission checklist and approval",
       "description": "As an estimator, I want a review step that verifies completeness before finalizing, so I don't submit an incomplete bid.",
       "acceptanceCriteria": [
         "Review view at #/project/{id}/review: checklist of all required workflow stages with completion status",

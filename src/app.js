@@ -13,6 +13,7 @@ import { renderCalculationDependencies } from './calculation-dependencies.js';
 import { renderProjects, renderProjectOverview, renderScopeSelection, renderStagePlaceholder } from './projects.js';
 import { renderTakeoffImport } from './takeoff-import.js';
 import { renderScopeConfiguration } from './scope-configuration.js';
+import { renderMaterialLineItems, renderLaborLineItems, renderEquipmentLineItems } from './line-item-views.js';
 import {
   loadProjectWorkflowStages,
   buildWorkflowLayout,
@@ -76,7 +77,7 @@ function matchProjectRoute(path) {
     return { projectId: scopeMatch[1], subpage: scopeMatch[2], scopeParam: scopeMatch[3] };
   }
   // Match simple routes: project/{id}/{subpage}
-  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|equipment-travel|overhead-profit|review)$/);
+  const match = path.match(/^project\/([^/]+)\/(overview|scope-definition|material-takeoff|labor|equipment|equipment-travel|overhead-profit|review)$/);
   if (!match) return null;
   return { projectId: match[1], subpage: match[2], scopeParam: null };
 }
@@ -141,7 +142,7 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
       if (scopeParam) {
         await renderTakeoffImport(contentContainer, projectId, scopeParam);
       } else {
-        renderStagePlaceholder(contentContainer, projectId, subpage, scopeParam);
+        await renderMaterialLineItems(contentContainer, projectId);
       }
       break;
     case 'scope-configuration':
@@ -152,6 +153,15 @@ async function renderProjectPage(main, projectId, subpage, scopeParam) {
       }
       break;
     case 'labor':
+      if (scopeParam) {
+        renderStagePlaceholder(contentContainer, projectId, subpage, scopeParam);
+      } else {
+        await renderLaborLineItems(contentContainer, projectId);
+      }
+      break;
+    case 'equipment':
+      await renderEquipmentLineItems(contentContainer, projectId);
+      break;
     case 'equipment-travel':
     case 'overhead-profit':
     case 'review':

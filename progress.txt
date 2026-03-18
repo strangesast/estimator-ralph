@@ -58,6 +58,9 @@
 - `evaluateScopePipeline()` runs full scope evaluation in dependency order with incremental skip and Web Worker fallback
 - `aggregateScopeLineItems()` for scope-level aggregation: CEIL(SUM(cost_quantity)) × unit_rate
 - Line items use content-addressed deduplication via `putLineItem()` from db.js
+- Line item views use `li-rerender` CustomEvent on `.li-content` container for re-rendering on state changes (expand/explanation toggles)
+- ScopeSelection field is `active` (not `isActive`) — check JSDoc type in projects.js
+- Project-level line item routes: `#/project/{id}/material-takeoff` (no scope param), `#/project/{id}/labor`, `#/project/{id}/equipment`
 
 ---
 
@@ -243,4 +246,15 @@
   - explanation_json stores per-field human-readable derivations (quantity, cost_quantity, unit_rate, extended_amount, waste_percent)
   - Web Worker evaluation falls back to main thread on error — worker can't easily use ES module imports
   - `topologicalSortTemplates()` reuses the same DFS pattern as engine.js but for template-level dependencies
+---
+
+## 2026-03-18 - US-015
+- What was implemented: Line item views module — material, labor, equipment/travel views with drill-down explanations. Three project-level views at `#/project/{id}/material-takeoff`, `#/project/{id}/labor`, `#/project/{id}/equipment` showing all line items grouped by scope then cost code. Features: scope subtotals with CEIL(SUM) × unit_rate aggregation, expandable per-record breakdowns, clickable values opening inline explanation panels with multi-level drill-down showing full calculation chain, color coding (green=user-entered, blue=calculated, gray=catalog-lookup, orange=takeoff-derived), column visibility toggle for additional fields (waste%, cost qty, UOM), virtualized rendering for >500 rows, grand total display.
+- Files changed: src/line-item-views.js (new), src/app.js (routing + import), src/styles.css (li-* CSS classes)
+- **Learnings for future iterations:**
+  - ScopeSelection uses `active` field, not `isActive` — always check the JSDoc typedef in projects.js
+  - Re-render pattern for stateful tables: use CustomEvent (`li-rerender`) dispatched on a shared container, with a single listener that calls the render function
+  - `matchProjectRoute()` regex needs both scope-param and no-scope-param patterns for routes like `material-takeoff` that serve different purposes at different levels
+  - `aggregateScopeLineItems()` from line-item-engine.js provides ready-made scope grouping with CEIL rounding — no need to reimplement
+  - Color coding classification looks at explanation string content to infer value source type
 ---
