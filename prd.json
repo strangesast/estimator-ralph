@@ -179,7 +179,7 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "This replaces the old engine.js. Key difference: formulas are data (stored alongside calculation templates), not hardcoded JS functions. Every evaluation produces an explanation string alongside the numeric result. HOW formulas are represented internally is an implementation choice \u2014 what matters is that output is deterministic and explainable to an estimator."
     },
     {

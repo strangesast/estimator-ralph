@@ -14,6 +14,18 @@
 - Catalog versioning via `createCatalogVersion()` — creates immutable snapshots with parentVersionId chain
 - Recalculation tracking via `markNeedsRecalculation()`/`clearRecalculation()`/`getEntitiesNeedingRecalculation()`
 - Content-addressed line items via `putLineItem()` — deduplicates by FNV-1a hash
+- Engine uses recursive descent parser — no `eval()` or `new Function()` for security
+- `evaluateFormula(formulaDef, inputValues, catalogs, options)` for single formula evaluation with explanations
+- `evaluateAll(formulas, inputValues, catalogs, options)` evaluates all formulas in dependency order
+- `evaluateChanged(formulas, previousValues, changedInputs, catalogs)` for incremental re-evaluation
+- `getEvaluationOrder(formulas)` returns topological sort with cycle detection
+- `extractVariables(expression)` returns variable names referenced in an expression
+- `buildDependencyGraph(formulas)` returns `{ dependencies, dependents }` adjacency lists
+- PERCENT inputs: set `is_percent: true` on FormulaDef — stored as 5 (meaning 5%), engine divides by 100 before arithmetic
+- FormulaDef has: name, expression, classification (input|intermediate|output), human_description, unit_of_measure, default_value, is_percent, source
+- Supported functions: CEIL, FLOOR, ROUND, MIN, MAX, ABS, IF, SUM, LOOKUP, PI
+- LOOKUP(catalogType, matchField, matchValue, returnField) for catalog-driven values
+- Legacy `evaluate(expression, variables)` API preserved for backward compatibility
 
 ---
 
@@ -41,4 +53,19 @@
   - `putLineItem(lineItem)` deduplicates by hash — returns existing if hash matches
   - `logAuditEvent(action, entityType, entityId, versionId, userId, diff)` is append-only
   - `generateId()` exported for use by other modules needing UUIDs
+---
+
+## 2026-03-18 - US-003
+- What was implemented: Complete calculation engine rewrite with recursive descent parser, explainability, dependency ordering, incremental evaluation
+- Files changed: src/engine.js
+- **Learnings for future iterations:**
+  - Recursive descent parser tokenizes → parses AST → evaluates with explanation strings at each node
+  - Supports: arithmetic (+, -, *, /, ^), comparisons (>, <, >=, <=, ==, !=), functions (CEIL, FLOOR, ROUND, MIN, MAX, ABS, IF, SUM, LOOKUP, PI)
+  - PERCENT handling: FormulaDef.is_percent = true stores value human-facing (5 = 5%); engine divides by 100 at evaluation time
+  - Every evaluation produces an explanation chain: "Bags With Waste = 78.1 × (1 + 5%) = 82.0 bags"
+  - `evaluateAll()` uses topological sort (Kahn-style DFS) — cycle detection throws descriptive error
+  - `evaluateChanged()` traces downstream dependents from changed inputs, only re-evaluates affected formulas
+  - LOOKUP function enables catalog-driven values (e.g., unit costs from material catalog)
+  - Legacy `evaluate()` function preserved for backward compat — wraps new engine
+  - formatNumber() handles currency ($), percentages (%), and general numeric formatting with commas
 ---
