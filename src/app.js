@@ -267,6 +267,27 @@ import {
   isNumeric as isProposalNumeric,
   isPctColumn as isProposalPctColumn,
 } from './proposal.js';
+import {
+  getChangeOrderData,
+  getChangeOrderMeta,
+  getCOCostBudgetData,
+  computeAndSave as computeChangeOrders,
+  getSummary as getCOSummary,
+  getBudgetSummary as getCOBudgetSummary,
+  addRow as addCORow,
+  updateCell as updateCOCell,
+  deleteRow as deleteCORow,
+  createBlankRow as createBlankCORow,
+  computeRow as computeCORow,
+  isNumeric as isCoNumeric,
+  isEditable as isCoEditable,
+  CO_COLUMNS,
+  CO_KEY_COLUMNS,
+  CO_HEADERS,
+  COCB_COLUMNS,
+  COCB_HEADERS,
+  CO_STATUSES,
+} from './change-order.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -577,6 +598,10 @@ async function renderProjectDetail(params) {
     renderProjectProposal(projectId);
     return;
   }
+  if (subRoute === 'change-orders') {
+    renderProjectChangeOrders(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -622,6 +647,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/fp-estimate" class="btn btn-secondary">FP Estimate</a>
       <a href="#/project/${escapeHtml(projectId)}/ef-estimate" class="btn btn-secondary">EF Estimate</a>
       <a href="#/project/${escapeHtml(projectId)}/proposal" class="btn btn-secondary">Proposal</a>
+      <a href="#/project/${escapeHtml(projectId)}/change-orders" class="btn btn-secondary">Change Orders</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -4150,6 +4176,237 @@ async function renderProjectProposal(projectId) {
       window.print();
     });
   }
+}
+
+// --- Change Orders ---
+
+/** Whether to show all columns or just key columns in change order detail view. */
+let coShowAll = false;
+/** Whether to show the CO Cost Budget section. */
+let cocbShow = false;
+
+/**
+ * Render the Change Orders view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectChangeOrders(projectId) {
+  renderMain(`<h2 class="view-title">Loading Change Orders...</h2>`);
+
+  const [project, coRows, budgetRows, meta] = await Promise.all([
+    getProject(projectId),
+    getChangeOrderData(projectId),
+    getCOCostBudgetData(projectId),
+    getChangeOrderMeta(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const summary = getCOSummary(coRows);
+  const budgetSummary = getCOBudgetSummary(budgetRows);
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${coRows.length} rows | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // CO Cost Budget table (by division)
+  const cocbHeaderCells = COCB_COLUMNS
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (COCB_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let cocbBodyHtml = '';
+  for (const row of budgetRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = COCB_COLUMNS.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isCoNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isCoNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    cocbBodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Budget totals row
+  if (budgetRows.length > 0) {
+    cocbBodyHtml += `<tr style="font-weight:bold;border-top:2px solid var(--color-border)">
+      <td></td><td>TOTAL</td><td></td>
+      <td style="text-align:right">$${budgetSummary.totalLaborCost.toFixed(2)}</td>
+      <td style="text-align:right">$${budgetSummary.totalMaterialCost.toFixed(2)}</td>
+      <td style="text-align:right">$${budgetSummary.totalEquipmentCost.toFixed(2)}</td>
+      <td style="text-align:right">$${budgetSummary.totalOtherCost.toFixed(2)}</td>
+      <td style="text-align:right">$${budgetSummary.grandTotal.toFixed(2)}</td>
+    </tr>`;
+  }
+
+  // Change Order detail table
+  const coCols = coShowAll ? CO_COLUMNS : CO_KEY_COLUMNS;
+  const coHeaderCells = coCols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (CO_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let coBodyHtml = '';
+  for (const row of coRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = coCols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isCoNumeric(col) && typeof val === 'number' ? val.toFixed(2) : String(val);
+      const cls = isCoNumeric(col) ? ' style="text-align:right"' : '';
+      const editable = isCoEditable(col) ? ' class="cell-editable"' : '';
+      return `<td${cls}${editable} data-action="co-edit-cell" data-row="${r.rowIndex}" data-col="${col}">${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    coBodyHtml += `<tr>${cells}<td><button class="btn btn-danger btn-sm" data-action="co-delete" data-row="${r.rowIndex}">Delete</button></td></tr>`;
+  }
+
+  // Summary percentages
+  const laborPct = summary.grandTotal !== 0 ? round2((summary.totalLaborCost / summary.grandTotal) * 100) : 0;
+  const materialPct = summary.grandTotal !== 0 ? round2((summary.totalMaterialCost / summary.grandTotal) * 100) : 0;
+  const equipPct = summary.grandTotal !== 0 ? round2((summary.totalEquipmentCost / summary.grandTotal) * 100) : 0;
+  const otherPct = summary.grandTotal !== 0 ? round2((summary.totalOtherCost / summary.grandTotal) * 100) : 0;
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Change Orders &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="co-add-btn">Add Change Order</button>
+      <button class="btn btn-secondary" id="co-toggle-cols">${coShowAll ? 'Key Columns' : 'All Columns'}</button>
+      <button class="btn btn-secondary" id="co-toggle-budget">${cocbShow ? 'Hide CO Budget' : 'Show CO Budget'}</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Change Order Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Total Change Orders</td><td style="text-align:right">${summary.rowCount}</td><td></td></tr>
+        <tr><td class="detail-label">Draft</td><td style="text-align:right">${summary.draftCount}</td><td></td></tr>
+        <tr><td class="detail-label">Pending</td><td style="text-align:right">${summary.pendingCount}</td><td></td></tr>
+        <tr><td class="detail-label">Approved</td><td style="text-align:right">${summary.approvedCount}</td><td></td></tr>
+        <tr style="border-top:1px solid var(--color-border)"><td class="detail-label">Labor</td><td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td><td style="text-align:right">${laborPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Material</td><td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td><td style="text-align:right">${materialPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Equipment</td><td style="text-align:right">$${summary.totalEquipmentCost.toFixed(2)}</td><td style="text-align:right">${equipPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Other</td><td style="text-align:right">$${summary.totalOtherCost.toFixed(2)}</td><td style="text-align:right">${otherPct.toFixed(1)}%</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Grand Total</td><td style="text-align:right">$${summary.grandTotal.toFixed(2)}</td><td style="text-align:right">100%</td></tr>
+        <tr><td class="detail-label">Total Delta Cost</td><td style="text-align:right">$${summary.totalDeltaCost.toFixed(2)}</td><td></td></tr>
+      </table>
+    </div>
+    ${cocbShow ? `
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">CO Cost Budget by Division (${budgetRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${cocbHeaderCells}</tr></thead>
+          <tbody>${cocbBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>` : ''}
+    <div class="card">
+      <h3 class="card-title">Change Orders (${coRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${coHeaderCells}<th>Actions</th></tr></thead>
+          <tbody>${coBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `);
+
+  // Event handlers
+  const addBtn = document.getElementById('co-add-btn');
+  if (addBtn) {
+    addBtn.addEventListener('click', async () => {
+      await addCORow(projectId);
+      renderProjectChangeOrders(projectId);
+    });
+  }
+
+  const toggleBtn = document.getElementById('co-toggle-cols');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      coShowAll = !coShowAll;
+      renderProjectChangeOrders(projectId);
+    });
+  }
+
+  const budgetBtn = document.getElementById('co-toggle-budget');
+  if (budgetBtn) {
+    budgetBtn.addEventListener('click', () => {
+      cocbShow = !cocbShow;
+      renderProjectChangeOrders(projectId);
+    });
+  }
+
+  // Inline cell editing and delete via event delegation
+  document.addEventListener('click', /** @param {Event} e */ async function coHandler(e) {
+    const target = /** @type {HTMLElement} */ (e.target);
+
+    // Delete row
+    if (target.getAttribute('data-action') === 'co-delete') {
+      const rowIndex = parseInt(target.getAttribute('data-row') || '0', 10);
+      if (rowIndex > 0) {
+        document.removeEventListener('click', coHandler);
+        await deleteCORow(projectId, rowIndex);
+        renderProjectChangeOrders(projectId);
+      }
+      return;
+    }
+
+    // Inline cell edit
+    if (target.getAttribute('data-action') === 'co-edit-cell') {
+      const col = target.getAttribute('data-col') || '';
+      if (!isCoEditable(col)) return;
+
+      const rowIndex = parseInt(target.getAttribute('data-row') || '0', 10);
+      const currentVal = target.textContent || '';
+
+      // Replace cell content with input
+      let inputEl;
+      if (col === 'status') {
+        inputEl = document.createElement('select');
+        for (const s of CO_STATUSES) {
+          const opt = document.createElement('option');
+          opt.value = s;
+          opt.textContent = s;
+          if (s === currentVal) opt.selected = true;
+          inputEl.appendChild(opt);
+        }
+      } else {
+        inputEl = document.createElement('input');
+        inputEl.type = isCoNumeric(col) ? 'number' : 'text';
+        inputEl.value = currentVal;
+        inputEl.step = 'any';
+      }
+      inputEl.style.width = '100%';
+      inputEl.style.boxSizing = 'border-box';
+
+      target.textContent = '';
+      target.removeAttribute('data-action');
+      target.appendChild(inputEl);
+      inputEl.focus();
+
+      const save = async () => {
+        const newVal = inputEl.value;
+        document.removeEventListener('click', coHandler);
+        await updateCOCell(projectId, rowIndex, col, isCoNumeric(col) ? parseFloat(newVal) || 0 : newVal);
+        renderProjectChangeOrders(projectId);
+      };
+
+      const cancel = () => {
+        target.textContent = currentVal;
+        target.setAttribute('data-action', 'co-edit-cell');
+      };
+
+      inputEl.addEventListener('blur', save);
+      inputEl.addEventListener('keydown', (ke) => {
+        const kev = /** @type {KeyboardEvent} */ (ke);
+        if (kev.key === 'Enter') { kev.preventDefault(); inputEl.blur(); }
+        if (kev.key === 'Escape') { kev.preventDefault(); inputEl.removeEventListener('blur', save); cancel(); }
+      });
+    }
+  });
 }
 
 // --- Init ---

@@ -72,6 +72,9 @@
 - EF Estimate stored in `estimates` store keyed by `efestimate_{projectId}`, uses `ef-` prefix for UI elements
 - EF Estimate extends FP pattern with escalation, risk, insurance, bond, tax, labor productivity, DR/FP cross-refs, cumulative cost tracking
 - EF Estimate uses virtualized grid (`mountEFVirtualGrid`) for 2426+ rows — same pattern as Floor Qty Calc
+- Change Order stored in `estimates` store keyed by `changeorder_{projectId}` — dual-store: `data` (CO rows) + `budgetData` (CO Cost Budget by division)
+- Change Order uses `co-` prefix for UI elements, inline cell editing with select dropdown for status field
+- CO Cost Budget mirrors Cost Budget pattern: group by division, sum cost columns
 
 ---
 
@@ -368,4 +371,17 @@
   - The `prop-` prefix is used for Proposal element IDs and data-action attributes
   - Upstream dependency: FP Estimate (required); Cost Budget + Revenue Budget + Scopes (optional enrichment)
   - `page-break-inside: avoid` on proposal sections prevents splitting a section across pages
+---
+
+## 2026-03-18 - US-025
+- What was implemented: Change Order module (`src/change-order.js`) implementing 'Change Order or Budget' (249 rows × 105 columns, 13 formulas, 11 cross-refs) and 'CO Cost Budget' (113 rows × 8 columns, 896 formulas). Features: 26-column change order data model with CRUD (add/edit/delete rows), inline cell editing with select dropdown for status field, computed fields (deltaQty, originalCost, revisedCost, deltaCost, cost classification by labor/material/equipment/other), CO Cost Budget summary grouped by division mirroring Cost Budget pattern, dependency graph integration via engine.js, summary with status counts and cost breakdowns, base estimate cross-reference for delta calculation. UI at `#/project/{id}/change-orders` with summary card, CO Cost Budget table (toggleable), detail table with inline editing, column toggle (key 10 vs all 26), add/delete buttons.
+- Files changed: src/change-order.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Change Order uses dual-store pattern: `data` (CO rows) + `budgetData` (CO Cost Budget by division) in one record
+  - CO Cost Budget mirrors Cost Budget pattern exactly: group by division, sum labor/material/equipment/other columns
+  - Inline select dropdown for status field uses CO_STATUSES array: Draft, Pending, Approved, Rejected
+  - Base estimate cross-ref uses accountingCode as lookup key to pull original quantities
+  - The `co-` prefix is used for Change Order element IDs and data-action attributes
+  - Event delegation with `document.addEventListener('click', ...)` and cleanup via `removeEventListener` before re-render
+  - TypeScript cast pattern for KeyboardEvent: `const kev = /** @type {KeyboardEvent} */ (ke)` avoids TS2345 error
 ---
