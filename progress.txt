@@ -67,6 +67,9 @@
 - Overhead & profit route: `#/project/{id}/overhead-profit` — rates persisted in `overheadProfitRates` store
 - Dashboard route: `#/project/{id}/dashboard` — summary cards, category/scope charts, drilldown panels
 - DocumentFragment cannot be cast to HTMLElement — use append-to-parent pattern instead of returning fragments from builder functions
+- Estimate versioning route: `#/project/{id}/versions` — `createEstimateVersion()` from `estimate-versions.js` captures full state snapshot
+- `estimateSnapshots` store holds immutable data blobs; `estimateVersions` store holds version metadata with `snapshotId` reference
+- Working version tracked via `isWorking: true` on EstimateVersion — only one per project at a time
 
 ---
 
@@ -310,4 +313,16 @@
   - Route `#/project/{id}/dashboard` added to both the simple route regex and the switch case in app.js
   - `getActiveStageCode` maps dashboard → overview since dashboard is not a workflow stage
   - Use `/** @type {Record<string, string>} */` on object literals used as lookup maps to avoid TS7053 index signature errors
+---
+
+## 2026-03-18 - US-020
+- What was implemented: Estimate versioning module — immutable snapshots of estimate state with version management UI. Features: `estimateSnapshots` store (DB_VERSION 7) for persisting complete estimate state, `createEstimateVersion()` captures all current data (scope selections, active calculations, line items, catalog pins, overhead/profit rates, revenue pricing, workflow completions), version list at `#/project/{id}/versions` with create modal (name, author, summary), read-only detail view showing snapshot summary (stats cards, scope chips, cost breakdown table with overhead/profit/contingency, pinned catalog info), working version indicator, "Manage Versions" link from project overview, version numbering chain with parentVersionId linking
+- Files changed: src/estimate-versions.js (new), src/db.js (DB_VERSION 7, estimateSnapshots store), src/app.js (routing + import), src/workflow.js (versions stage code mapping), src/projects.js (EstimateVersion typedef updated, isWorking on initial estimate, Manage Versions link), src/styles.css (ev-* CSS classes)
+- **Learnings for future iterations:**
+  - Snapshot data captures 8 entity types: scopeSelections, activeCalculations, lineItems, pinnedCatalogVersions, calculationTemplates, overheadProfitRates, revenuePricing, workflowCompletions
+  - Working version tracked via `isWorking: true` on EstimateVersion records — only one per project
+  - Route: `#/project/{id}/versions` added to both the simple route regex and the switch case in app.js
+  - `getActiveStageCode` maps versions → overview since versions is not a workflow stage
+  - Version detail modal uses the same wider modal pattern as template editor (ev-detail-modal class)
+  - DB version bumped to 7 for new estimateSnapshots store
 ---

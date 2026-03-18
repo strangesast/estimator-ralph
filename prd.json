@@ -491,7 +491,7 @@
         "Typecheck passes"
       ],
       "priority": 20,
-      "passes": false,
+      "passes": true,
       "notes": "Versions snapshot calculation template versions (not just raw data), so re-evaluation against a historical version uses the exact same rules that were active when it was created."
     },
     {
