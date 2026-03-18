@@ -195,3 +195,18 @@
   - DB version bumped to 4 for new `workflowStageCompletions` store
   - `renderProjectPage()` in app.js is the single entry point for all project sub-pages — wraps content in workflow layout
 ---
+
+## 2026-03-18 - US-012
+- What was implemented: Takeoff data import module with multi-step wizard — file upload (drag/drop or button), CSV format auto-detection (item-cost and Construct Connect), scope detection matching records to active scopes by name/code/takeoff_categories, estimator confirmation with reassignment dropdowns for unmatched records, partitioned record storage in IndexedDB, recalculation flagging for affected calculations, sample CSV data for both formats with download buttons, Web Worker parsing for files >10K rows, validation warnings for missing/invalid fields, audit event logging, existing data summary with clear option
+- Files changed: src/takeoff-import.js (new), src/app.js (route wiring for material-takeoff), src/styles.css (tkoff-* CSS classes)
+- **Learnings for future iterations:**
+  - Takeoff import uses 3-step wizard pattern: upload → scope detection → confirmation/import
+  - Two CSV formats supported: item-cost (Scope column for detection) and Construct Connect (Bid Area Tier 1 for detection)
+  - Scope detection matches by: exact name match, code match, or takeoff_categories substring match against the scope field value
+  - Unassigned rows can be reassigned via dropdown before import — assignment objects are mutated in place
+  - Records stored in `records` store with `partitionId` linking to `recordPartitions` store
+  - `takeoffFiles` store holds file metadata (filename, format, rowCount, warnings)
+  - Web Worker for large files uses inline Blob URL with function stringification — fallback to main thread on error
+  - Route: `#/project/{id}/material-takeoff/{scopeSelectionId}` renders takeoff import instead of placeholder
+  - Sample CSV data includes 23 item-cost rows and 14 Construct Connect rows across 5 scopes
+---
