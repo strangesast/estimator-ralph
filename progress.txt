@@ -18,6 +18,7 @@
 - Project sub-routes: `#/project/{id}/scopes` — renderProjectDetail dispatches to sub-view based on params[1]
 - Per-project data (scopes, imports) stored in `estimates` store keyed by `{type}_{projectId}` (e.g., `scopes_abc123`, `itemcost_abc123`)
 - Import modules store metadata (sourceFilename, warningCount, timestamp) alongside data for audit trail display
+- Construct Connect CSV has two formats: 1-tier (8 cols) and 2-tier (9 cols with Bid Area Tier 2) — detect via header presence
 
 ---
 
@@ -105,4 +106,16 @@
   - Use `/** @type {Record<string, any>} */ (HEADERS_OBJ)[col]` pattern when dynamically indexing typed header objects
   - Import metadata (sourceFilename, warningCount, timestamp) stored alongside data for audit/display
   - The `ic-` prefix is used for item cost data-action attributes to avoid conflicts
+---
+
+## 2026-03-18 - US-009
+- What was implemented: Construct Connect CSV import with auto-detection of 1-tier vs 2-tier bid area structures, per-project storage in `estimates` store, validation (required fields, numeric checks), import warnings display, UI view at #/project/{id}/construct-connect with table and column toggle, import button on project detail page, audit logging
+- Files changed: src/construct-connect.js (new), src/app.js
+- **Learnings for future iterations:**
+  - Construct Connect data stored in `estimates` store keyed by `constructconnect_{projectId}` (same pattern as item cost)
+  - 1-tier format: No., Notes, Bid Area Tier 1, Takeoff Item, Result, UOM, Bid Total, Subtotal (8 columns)
+  - 2-tier format: adds Bid Area Tier 2 between Tier 1 and Takeoff Item (9 columns) — used by larger multi-building projects like Pinnacle Springs
+  - Tier 2 detection via header name matching (`bidareatier2` after normalization)
+  - The `cc-` prefix is unused for data-action attributes since this view has no edit/delete actions — uses `cc-view-` for element IDs
+  - `hasTier2` flag stored in import metadata so the view can adapt column display without re-parsing
 ---

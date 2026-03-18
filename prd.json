@@ -163,7 +163,7 @@
         "Typecheck passes"
       ],
       "priority": 9,
-      "passes": false,
+      "passes": true,
       "notes": "Largest project has 32K rows of construct-connect data."
     },
     {
