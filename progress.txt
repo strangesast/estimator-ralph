@@ -65,6 +65,8 @@
 - The `rb-` prefix is used for Revenue Budget UI elements, `crb-` for cost-for-revenue, `rba-` for accumulation
 - Estimate modules (DR, FP, EF) store a single `data` array in the record (simpler than budget modules' multi-tier pattern)
 - DR Estimate stored in `estimates` store keyed by `drestimate_{projectId}`, uses `dr-` prefix for UI elements
+- FP Estimate stored in `estimates` store keyed by `fpestimate_{projectId}`, uses `fp-` prefix for UI elements
+- FP Estimate extends DR pattern with revenue/margin analysis, bid pricing, overhead allocation — cross-refs Cost Budget + Revenue Budget
 
 ---
 
@@ -321,4 +323,18 @@
   - The `dr-` prefix is used for DR Estimate element IDs and data-action attributes
   - `getDivisionSummary()` provides per-division breakdown — useful for summary tables
   - Upstream dependency: Material Cost Entry must have data; scopes and wages are optional enrichment
+---
+
+## 2026-03-18 - US-022
+- What was implemented: FP Estimate module (`src/fp-estimate.js`) implementing 'FP Estimate': 604 rows × 64 columns, 225 formulas (62 cross-sheet refs). Auto-calculates from Material Cost Entry, scopes, wages, Cost Budget, and Revenue Budget. Extends DR estimate pattern with: revenue/margin analysis (revenue from Revenue Budget cross-ref by division), bid pricing (markedUpCost + contingency + overhead), overhead allocation (default 8%), per-unit metrics (cost/revenue/profit per unit), scope-level and division-level aggregates including revenue and margin. Dependency graph integration via engine.js for formula traceability. Summary functions for totals and by-division breakdown with margin %. UI at `#/project/{id}/fp-estimate` with summary card (labor/material/markup/contingency/overhead/bid price/revenue/margin), division summary table (8 columns including revenue/margin), detail table with column toggle (key 15 vs all 64 columns), recalculate button. Nav link added to project detail view.
+- Files changed: src/fp-estimate.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - FP Estimate stored in `estimates` store keyed by `fpestimate_{projectId}` — single `data` array (same simpler pattern as DR)
+  - FP extends DR with overhead (default 8%), bid pricing, and revenue/margin analysis
+  - Revenue cross-ref: uses Revenue Budget by division to compute revenue multiplier per line item
+  - Cost Budget accumulation rows used for cross-referencing per-line cost data
+  - Division summary includes revenue and margin columns (vs DR which only has cost columns)
+  - The `fp-` prefix is used for FP Estimate element IDs and data-action attributes
+  - `isPctColumn()` helper used for percentage formatting in detail table — separates display logic from numeric check
+  - Upstream dependencies: MCE (required), scopes/wages (optional enrichment), Cost Budget + Revenue Budget (optional cross-ref)
 ---

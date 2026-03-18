@@ -227,6 +227,19 @@ import {
   DR_HEADERS,
   isNumeric as isDrNumeric,
 } from './dr-estimate.js';
+import {
+  getFPEstimateData,
+  getFPEstimateMeta,
+  computeAndSave as computeFPEstimate,
+  getSummary as getFPSummary,
+  getDivisionSummary as getFPDivisionSummary,
+  getFPFormulaInfo,
+  FP_COLUMNS,
+  FP_KEY_COLUMNS,
+  FP_HEADERS,
+  isNumeric as isFpNumeric,
+  isPctColumn as isFpPctColumn,
+} from './fp-estimate.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -525,6 +538,10 @@ async function renderProjectDetail(params) {
     renderProjectDREstimate(projectId);
     return;
   }
+  if (subRoute === 'fp-estimate') {
+    renderProjectFPEstimate(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -567,6 +584,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/cost-budget" class="btn btn-secondary">Cost Budget</a>
       <a href="#/project/${escapeHtml(projectId)}/revenue-budget" class="btn btn-secondary">Revenue Budget</a>
       <a href="#/project/${escapeHtml(projectId)}/dr-estimate" class="btn btn-secondary">DR Estimate</a>
+      <a href="#/project/${escapeHtml(projectId)}/fp-estimate" class="btn btn-secondary">FP Estimate</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -2510,6 +2528,7 @@ async function renderProjectRevenueBudget(projectId) {
 // ─── DR Estimate ────────────────────────────────────────────────────────────
 
 let drShowAll = false;
+let fpShowAll = false;
 
 /**
  * @param {string} projectId
@@ -2659,6 +2678,175 @@ async function renderProjectDREstimate(projectId) {
     toggleBtn.addEventListener('click', () => {
       drShowAll = !drShowAll;
       renderProjectDREstimate(projectId);
+    });
+  }
+}
+
+// ─── FP Estimate ────────────────────────────────────────────────────────────
+
+/**
+ * @param {string} projectId
+ */
+async function renderProjectFPEstimate(projectId) {
+  renderMain(`<h2 class="view-title">Loading FP Estimate...</h2>`);
+
+  const [project, mceRows, scopeRows, wageRows, costBudgetData, revenueBudgetData] = await Promise.all([
+    getProject(projectId),
+    getMaterialCostEntries(projectId),
+    getScopes(projectId),
+    getWageEntries(),
+    getCostBudgetData(projectId),
+    getRevenueBudgetData(projectId),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  if (!mceRows || mceRows.length === 0) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">FP Estimate &mdash; ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No material cost data available</h3>
+        <p>Complete the Material Cost Entry first, then return here to generate the FP Estimate.</p>
+        <a href="#/project/${escapeHtml(projectId)}/material-costs" class="btn btn-primary">Go to Material Cost Entry</a>
+      </div>
+    `);
+    return;
+  }
+
+  // Compute FP estimate
+  const costBudgetRows = costBudgetData.accumRows || [];
+  const revenueBudgetRows = revenueBudgetData.rbRows || [];
+  const fpRows = await computeFPEstimate(projectId, mceRows, scopeRows, wageRows, costBudgetRows, revenueBudgetRows, {}, 'user');
+  const summary = getFPSummary(fpRows);
+  const divSummary = getFPDivisionSummary(fpRows);
+  const meta = await getFPEstimateMeta(projectId);
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${fpRows.length} rows | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Division summary table
+  let divBodyHtml = '';
+  for (const ds of divSummary) {
+    divBodyHtml += `<tr>
+      <td>${escapeHtml(ds.division)}</td>
+      <td style="text-align:right">${ds.laborCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.materialCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.totalCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.bidPrice.toFixed(2)}</td>
+      <td style="text-align:right">${ds.revenue.toFixed(2)}</td>
+      <td style="text-align:right">${ds.margin.toFixed(2)}</td>
+      <td style="text-align:right">${ds.marginPct.toFixed(1)}%</td>
+    </tr>`;
+  }
+  divBodyHtml += `<tr style="font-weight:bold;border-top:2px solid var(--color-border)">
+    <td>TOTAL</td>
+    <td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalBaseCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalBidPrice.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalRevenue.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalMargin.toFixed(2)}</td>
+    <td style="text-align:right">${summary.marginPct.toFixed(1)}%</td>
+  </tr>`;
+
+  // Detail table
+  const cols = fpShowAll ? FP_COLUMNS : FP_KEY_COLUMNS;
+  const headerCells = cols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (FP_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let bodyHtml = '';
+  for (const row of fpRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = cols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isFpNumeric(col) && typeof val === 'number'
+        ? (isFpPctColumn(col)
+          ? val.toFixed(1) + '%'
+          : val.toFixed(2))
+        : String(val);
+      const cls = isFpNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    bodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Markup, contingency, overhead percentages for display
+  const markupPct = fpRows.length > 0 ? fpRows[0].markupPct : 15;
+  const contingencyPct = fpRows.length > 0 ? fpRows[0].contingencyPct : 5;
+  const overheadPct = fpRows.length > 0 ? fpRows[0].overheadPct : 8;
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">FP Estimate &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="fp-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="fp-toggle-cols">${fpShowAll ? 'Key Columns' : 'All Columns'}</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">FP Estimate Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Total Labor Cost</td><td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Total Material Cost</td><td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Base Cost</td><td style="text-align:right">$${summary.totalBaseCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Markup (${markupPct}%)</td><td style="text-align:right">$${summary.totalMarkup.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Contingency (${contingencyPct}%)</td><td style="text-align:right">$${summary.totalContingency.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Overhead (${overheadPct}%)</td><td style="text-align:right">$${summary.totalOverhead.toFixed(2)}</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Bid Price</td><td style="text-align:right">$${summary.totalBidPrice.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Revenue</td><td style="text-align:right">$${summary.totalRevenue.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Margin</td><td style="text-align:right">$${summary.totalMargin.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Margin %</td><td style="text-align:right">${summary.marginPct.toFixed(1)}%</td></tr>
+        <tr><td class="detail-label">Rows</td><td style="text-align:right">${summary.rowCount}</td></tr>
+        <tr><td class="detail-label">Scopes</td><td style="text-align:right">${summary.scopeCount}</td></tr>
+        <tr><td class="detail-label">Divisions</td><td style="text-align:right">${summary.divisionCount}</td></tr>
+      </table>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">By Division (${divSummary.length} divisions)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Division</th><th>Labor $</th><th>Material $</th><th>Base Cost</th><th>Bid Price</th><th>Revenue</th><th>Margin</th><th>Margin %</th></tr></thead>
+          <tbody>${divBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">FP Estimate Detail (${fpRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${headerCells}</tr></thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `);
+
+  // Button handlers
+  const recalcBtn = document.getElementById('fp-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      renderProjectFPEstimate(projectId);
+    });
+  }
+
+  const fpToggleBtn = document.getElementById('fp-toggle-cols');
+  if (fpToggleBtn) {
+    fpToggleBtn.addEventListener('click', () => {
+      fpShowAll = !fpShowAll;
+      renderProjectFPEstimate(projectId);
     });
   }
 }
