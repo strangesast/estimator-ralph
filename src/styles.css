@@ -506,6 +506,98 @@ select.form-input {
   margin-top: var(--space-md);
 }
 
+/* ===== Wage Table ===== */
+.wage-table__row {
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.wage-table__row:hover {
+  background: var(--color-bg);
+}
+
+.wage-table__row--expanded {
+  background: var(--color-primary-light);
+}
+
+.wage-table__trade {
+  font-weight: 500;
+}
+
+.wage-table__expand-icon {
+  display: inline-block;
+  width: 1em;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.wage-table__currency {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+.wage-table__burdened {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.wage-table__breakdown-row td {
+  padding: 0;
+  border-bottom: 2px solid var(--color-primary-light);
+}
+
+/* ===== Burden Breakdown Panel ===== */
+.burden-breakdown {
+  background: var(--color-bg);
+  padding: var(--space-md) var(--space-lg);
+}
+
+.burden-breakdown__title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.burden-breakdown__table {
+  font-size: var(--font-size-xs);
+}
+
+.burden-breakdown__table th {
+  font-size: 0.65rem;
+}
+
+.burden-breakdown__label {
+  font-weight: 500;
+}
+
+.burden-breakdown__info {
+  display: inline-block;
+  margin-left: var(--space-xs);
+  color: var(--color-primary);
+  cursor: help;
+  font-size: var(--font-size-xs);
+}
+
+.burden-breakdown__explanation {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  max-width: 400px;
+  word-break: break-word;
+}
+
+.burden-breakdown__total td {
+  border-top: 2px solid var(--color-border-strong);
+  background: var(--color-surface);
+}
+
+.burden-breakdown__burdened td {
+  background: var(--color-primary-light);
+  font-weight: 500;
+}
+
 /* ===== Utility ===== */
 .sr-only {
   position: absolute;
