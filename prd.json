@@ -91,7 +91,7 @@
         "Typecheck passes"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "220 rows × 26 columns with 469 formulas and 321 cross-sheet references. Focus on the wage calculation formulas."
     },
     {

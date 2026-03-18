@@ -26,6 +26,20 @@ import {
   MATERIAL_CODE_KEY_COLUMNS,
   MATERIAL_CODE_HEADERS,
 } from './material-codes.js';
+import {
+  getWageEntries,
+  getWageVersion,
+  createWageEntry,
+  updateWageEntry,
+  deleteWageEntry,
+  importWageDataFromCSV,
+  computeBurdenedRate,
+  getBurdenBreakdown,
+  WAGE_COLUMNS,
+  WAGE_KEY_COLUMNS,
+  WAGE_HEADERS,
+  BURDEN_COLUMNS,
+} from './wage-calculator.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -461,16 +475,261 @@ function setupMaterialCodeListeners(codes) {
   });
 }
 
-function renderWageCalculator() {
+/** Whether to show all 26 columns or just key columns in the wage calculator view. */
+let wageShowAll = false;
+
+async function renderWageCalculator() {
+  renderMain(`<h2 class="view-title">Wage Calculator</h2><div class="card"><p>Loading...</p></div>`);
+
+  const [entries, version] = await Promise.all([getWageEntries(), getWageVersion()]);
+
+  const versionInfo = version
+    ? `<span class="version-badge">v${version.parentVersionId ? '...' : '1'} &mdash; ${escapeHtml(formatDate(version.timestamp))}</span>`
+    : '<span class="version-badge">No version</span>';
+
+  const tableColumns = wageShowAll ? WAGE_COLUMNS : WAGE_KEY_COLUMNS;
+
+  let tableHtml = '';
+  if (entries.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No wage data loaded. Import from CSV to get started.</p></div>`;
+  } else {
+    const headerRow = tableColumns
+      .map((col) => `<th>${WAGE_HEADERS[col] || col}</th>`)
+      .join('') + '<th>Actions</th>';
+    const bodyRows = entries
+      .map(
+        (row) =>
+          '<tr>' +
+          tableColumns.map((col) => {
+            const val = /** @type {Record<string, any>} */ (row)[col] ?? '';
+            const isComputed = col === 'totalBurden' || col === 'burdenedRate' || col === 'overtimeRate';
+            const cls = isComputed ? ' class="cell-computed"' : '';
+            return `<td${cls}>${escapeHtml(String(val))}</td>`;
+          }).join('') +
+          `<td class="action-cell">
+            <button class="btn btn-secondary btn-sm" data-action="wc-breakdown" data-id="${escapeHtml(row.id)}">Breakdown</button>
+            <button class="btn btn-secondary btn-sm" data-action="wc-edit" data-id="${escapeHtml(row.id)}">Edit</button>
+            <button class="btn btn-danger btn-sm" data-action="wc-delete" data-id="${escapeHtml(row.id)}">Delete</button>
+          </td>` +
+          '</tr>'
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
+  const toggleLabel = wageShowAll ? 'Show Key Columns' : 'Show All 26 Columns';
+
   renderMain(`
-    <h2 class="view-title">Wage Calculator</h2>
+    <div class="view-header">
+      <h2 class="view-title">Wage Calculator</h2>
+      ${versionInfo}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-add-wage">Add Wage Entry</button>
+      <button class="btn btn-secondary" id="btn-import-wc-csv">Import CSV</button>
+      <input type="file" id="wc-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-secondary" id="btn-toggle-wc-columns">${toggleLabel}</button>
+      <span class="record-count">${entries.length} records</span>
+    </div>
     <div class="card">
-      <div class="empty-state">
-        <p>No wage data loaded. Import from CSV to get started.</p>
-        <button class="btn btn-primary" style="margin-top: var(--spacing-md)">Import CSV</button>
+      ${tableHtml}
+    </div>
+    <div id="wage-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3 id="wc-modal-title">Add Wage Entry</h3>
+        <form id="wage-form">
+          <input type="hidden" id="wc-id" value="">
+          ${WAGE_KEY_COLUMNS.filter((c) => c !== 'status' && c !== 'totalBurden' && c !== 'burdenedRate').map(
+            (col) => `
+            <div class="form-group">
+              <label class="form-label" for="wc-${col}">${WAGE_HEADERS[col] || col}</label>
+              <input class="form-input" type="text" id="wc-${col}" name="${col}">
+            </div>`
+          ).join('')}
+          <details class="form-details">
+            <summary class="form-details-summary">Burden Components &amp; Additional Fields</summary>
+            ${WAGE_COLUMNS.filter((c) => !WAGE_KEY_COLUMNS.includes(c) && c !== 'status' && c !== 'totalBurden' && c !== 'burdenedRate' && c !== 'overtimeRate').map(
+              (col) => `
+              <div class="form-group">
+                <label class="form-label" for="wc-${col}">${WAGE_HEADERS[col] || col}</label>
+                <input class="form-input" type="text" id="wc-${col}" name="${col}">
+              </div>`
+            ).join('')}
+          </details>
+          <div class="form-group">
+            <label class="form-label" for="wc-status">Status</label>
+            <input class="form-input" type="text" id="wc-status" name="status" value="active">
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-wc-modal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="burden-breakdown-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3>Burdened Rate Breakdown</h3>
+        <div id="breakdown-content"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="btn-close-breakdown">Close</button>
+        </div>
       </div>
     </div>
   `);
+
+  setupWageListeners(entries);
+}
+
+/**
+ * Set up event listeners for the wage calculator view.
+ * @param {Record<string, any>[]} entries
+ */
+function setupWageListeners(entries) {
+  const addBtn = document.getElementById('btn-add-wage');
+  const importBtn = document.getElementById('btn-import-wc-csv');
+  const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById('wc-csv-file-input'));
+  const toggleBtn = document.getElementById('btn-toggle-wc-columns');
+  const modal = document.getElementById('wage-modal');
+  const form = /** @type {HTMLFormElement|null} */ (document.getElementById('wage-form'));
+  const cancelBtn = document.getElementById('btn-cancel-wc-modal');
+  const modalTitle = document.getElementById('wc-modal-title');
+  const idField = /** @type {HTMLInputElement|null} */ (document.getElementById('wc-id'));
+  const breakdownModal = document.getElementById('burden-breakdown-modal');
+  const breakdownContent = document.getElementById('breakdown-content');
+  const closeBreakdownBtn = document.getElementById('btn-close-breakdown');
+
+  if (addBtn && modal && modalTitle && idField) {
+    addBtn.addEventListener('click', () => {
+      modalTitle.textContent = 'Add Wage Entry';
+      idField.value = '';
+      if (form) form.reset();
+      const statusInput = /** @type {HTMLInputElement|null} */ (document.getElementById('wc-status'));
+      if (statusInput) statusInput.value = 'active';
+      modal.style.display = 'flex';
+    });
+  }
+
+  if (cancelBtn && modal) {
+    cancelBtn.addEventListener('click', () => {
+      modal.style.display = 'none';
+    });
+    const backdrop = modal.querySelector('.modal-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        modal.style.display = 'none';
+      });
+    }
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      wageShowAll = !wageShowAll;
+      renderWageCalculator();
+    });
+  }
+
+  if (importBtn && fileInput) {
+    importBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      await importWageDataFromCSV(text, 'user');
+      renderWageCalculator();
+    });
+  }
+
+  if (form && modal && idField) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(form);
+      /** @type {Record<string, any>} */
+      const data = {};
+      for (const col of WAGE_COLUMNS) {
+        // Skip computed fields — they're recalculated
+        if (col === 'totalBurden' || col === 'burdenedRate' || col === 'overtimeRate') continue;
+        data[col] = /** @type {string} */ (formData.get(col)) || '';
+      }
+
+      if (idField.value) {
+        await updateWageEntry(idField.value, data, 'user');
+      } else {
+        await createWageEntry(/** @type {any} */ (data), 'user');
+      }
+      modal.style.display = 'none';
+      renderWageCalculator();
+    });
+  }
+
+  // Breakdown button
+  document.querySelectorAll('[data-action="wc-breakdown"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      const entry = entries.find((e) => e.id === id);
+      if (!entry || !breakdownModal || !breakdownContent) return;
+
+      const breakdown = getBurdenBreakdown(/** @type {any} */ (entry));
+      const totalBurden = parseFloat(entry.totalBurden) || 0;
+      const burdenedRate = parseFloat(entry.burdenedRate) || 0;
+
+      let html = `<table class="data-table"><thead><tr><th>Component</th><th style="text-align:right">Amount</th></tr></thead><tbody>`;
+      for (const item of breakdown) {
+        html += `<tr><td>${escapeHtml(item.label)}</td><td style="text-align:right">$${item.value.toFixed(2)}</td></tr>`;
+      }
+      html += `</tbody><tfoot>`;
+      html += `<tr style="font-weight:600;border-top:2px solid var(--color-border)"><td>Total Burden</td><td style="text-align:right">$${totalBurden.toFixed(2)}</td></tr>`;
+      html += `<tr style="font-weight:600"><td>Burdened Rate</td><td style="text-align:right" class="cell-computed">$${burdenedRate.toFixed(2)}</td></tr>`;
+      html += `</tfoot></table>`;
+      html += `<p style="margin-top:var(--spacing-md);font-size:var(--font-size-sm);color:var(--color-text-muted)">Burdened Rate = Base Rate + Sum of Burden Components = $${(parseFloat(entry.baseRate) || 0).toFixed(2)} + $${totalBurden.toFixed(2)} = $${burdenedRate.toFixed(2)}</p>`;
+
+      breakdownContent.innerHTML = html;
+      breakdownModal.style.display = 'flex';
+    });
+  });
+
+  if (closeBreakdownBtn && breakdownModal) {
+    closeBreakdownBtn.addEventListener('click', () => {
+      breakdownModal.style.display = 'none';
+    });
+    const backdrop = breakdownModal.querySelector('.modal-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        breakdownModal.style.display = 'none';
+      });
+    }
+  }
+
+  // Edit and delete buttons
+  document.querySelectorAll('[data-action="wc-edit"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      const entry = entries.find((e) => e.id === id);
+      if (!entry || !modal || !modalTitle || !idField) return;
+      modalTitle.textContent = 'Edit Wage Entry';
+      idField.value = id || '';
+      for (const col of WAGE_COLUMNS) {
+        if (col === 'totalBurden' || col === 'burdenedRate' || col === 'overtimeRate') continue;
+        const input = /** @type {HTMLInputElement|null} */ (document.getElementById(`wc-${col}`));
+        if (input) input.value = /** @type {Record<string, any>} */ (entry)[col] || '';
+      }
+      modal.style.display = 'flex';
+    });
+  });
+
+  document.querySelectorAll('[data-action="wc-delete"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      const entry = entries.find((e) => e.id === id);
+      if (entry && confirm(`Delete wage entry ${entry.tradeCode}?`)) {
+        await deleteWageEntry(id, 'user');
+        renderWageCalculator();
+      }
+    });
+  });
 }
 
 function renderAuditLog() {

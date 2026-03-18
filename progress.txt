@@ -12,6 +12,7 @@
 - Each catalog module exports: COLUMNS array, KEY_COLUMNS array (for default view), HEADERS map, CRUD functions, CSV import, version getter
 - Use `<details>` HTML element for expandable form sections (e.g., additional fields in modal forms)
 - Column toggle pattern: module-level boolean flag + re-render to switch between key/full column views
+- Computed fields pattern: recalculate on every CRUD/import via a pure function, skip those fields in form inputs
 
 ---
 
@@ -54,4 +55,14 @@
   - Use `<details>/<summary>` HTML elements for expandable sections in modal forms to avoid overwhelming the user
   - CSV import uses a `getValue(row, aliases, fallbackIdx)` helper to try multiple header name aliases before falling back to positional index — flexible for various CSV formats
   - Use unique `data-action` prefixes per view (e.g., `mc-edit`, `mc-delete`) to avoid event listener conflicts with other catalog views
+---
+
+## 2026-03-18 - US-005
+- What was implemented: Wage calculator catalog with 26-column schema (4 ID, 2 base rate, 12 burden components, 4 computed/summary, 2 status), full CRUD, CSV import, burden calculation logic (burdenedRate = baseRate + sum of burden components), breakdown view showing how burdened rate is derived, UI view at #/wage-calculator with table (add/edit/delete/breakdown), modal form with expandable burden components section, column toggle, catalog version display
+- Files changed: src/wage-calculator.js (new), src/app.js, prd.json
+- **Learnings for future iterations:**
+  - Computed fields (totalBurden, burdenedRate, overtimeRate) are recalculated on every create/update/import via `computeBurdenedRate()` — never stored from user input
+  - Breakdown modal pattern: separate modal with computed table showing each burden component and formula derivation
+  - The `wc-` prefix is used for wage calculator data-action attributes to avoid conflicts
+  - BURDEN_COLUMNS array defines which fields are summed for total burden — useful for the calculation engine later
 ---
