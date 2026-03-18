@@ -293,6 +293,18 @@ export async function restoreEstimateVersion(projectId, versionId) {
 }
 
 /**
+ * Get all catalog versions for a given type, sorted newest-first.
+ * @param {string} catalogType
+ * @returns {Promise<Record<string, any>[]>}
+ */
+export async function getCatalogVersionsForType(catalogType) {
+  const all = await getAllRecords('catalog_versions');
+  const filtered = all.filter((v) => v.catalogType === catalogType);
+  filtered.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return filtered;
+}
+
+/**
  * Append an audit log event.
  * @param {string} action
  * @param {string} entityType

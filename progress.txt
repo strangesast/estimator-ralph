@@ -91,6 +91,10 @@
 - Pure compute functions: most modules export `computeWithGraph()` (pure, no DB) alongside `computeAndSave()` (persists to DB)
 - `transformItemCostsPure()` and `initFromItemCostSetupPure()` are pure variants added for recomputation (no IndexedDB side effects)
 - Cell comparison uses 1e-10 tolerance for floating-point values — matches engine's `excelRound(value, 10)` precision
+- Catalog upgrade module: `src/catalog-upgrade.js` provides `checkUpgrades()`, `previewUpgrade()`, `applyUpgrade()`, `getCatalogVersionList()`, `buildUpgradedPins()`
+- `getCatalogVersionsForType(catalogType)` in db.js returns all versions for a catalog type, sorted newest-first
+- Catalog pins route: `#/project/{id}/catalog-pins` uses `cp-` prefix for UI element IDs
+- Preview upgrade reuses `recomputeFromVersion()` by passing a modified version object with new catalogPins
 
 ---
 
@@ -491,4 +495,40 @@
   - For MCE recomputation with user edits: clone existing rows and re-evaluate formulas rather than init from ICS (preserves wasteFactor, materialCode, notes)
   - Float comparison needs 1e-10 tolerance to match `excelRound(value, 10)` precision from engine.js
   - TypeScript strict mode: `HTMLElement` doesn't have `.disabled` — cast to `HTMLButtonElement` via JSDoc
+---
+
+## 2026-03-18 - US-033
+- Implemented estimate diff and change identification module
+- Created `src/estimate-diff.js` with `diffVersions()` and `exportDiffAsCSV()` functions
+- Three-level diff: (1) input changes, (2) catalog changes between pinned versions, (3) output changes
+- Summary view with change counts by category and total dollar impact
+- Detail view with line-by-line differences (capped at 200 rows per section)
+- CSV export of full diff
+- Added `#/project/{id}/version-diff` route in app.js with version selector UI
+- "Compare Versions" button on versions list (shown when 2+ versions exist)
+- Files changed: `src/estimate-diff.js` (new), `src/app.js`
+- **Learnings for future iterations:**
+  - Recompute.js has private helpers (compareRowArrays, valuesEqual, extractRows) that are duplicated in estimate-diff.js — consider extracting shared comparison utilities if more diff-like features are needed
+  - Multi-field records (costbudget, revenuebudget, changeorder) need special handling — they don't follow the simple `{ data: [] }` pattern
+  - The `getTypeLabel()` export from estimate-versions.js is useful for human-readable data type names across modules
+---
+
+## 2026-03-18 - US-034
+- What was implemented: Full audit trail system with filterable UI at #/audit-log (global) and #/project/{id}/audit (project-scoped). Filters for date range, user, action type, and entity type. Action badges with color coding. Audit events were already being logged across 19+ files via logAuditEvent().
+- Files changed: src/app.js, src/styles.css
+- **Learnings for future iterations:**
+  - The audit_log store already had comprehensive event logging across all modules — the main work was building the UI
+  - Route functions receive `params` array from the route table but can also be called directly with specific args from sub-routes — handle both calling conventions
+  - Action badge CSS classes use the pattern `.action-{actionName}` for color coding different event types
+  - Project-scoped audit uses entityId matching against the projectId
+---
+
+## 2026-03-18 - US-035
+- What was implemented: Catalog version pinning and upgrade system — shows current pins vs latest available, indicates versions behind, allows selective catalog upgrade with preview before committing, creates new estimate version on apply
+- Files changed: src/db.js (added getCatalogVersionsForType), src/catalog-upgrade.js (new module), src/app.js (route, nav link, renderCatalogPins UI)
+- **Learnings for future iterations:**
+  - `recomputeFromVersion()` can be reused for upgrade preview by passing a modified version object with swapped catalogPins — no need to duplicate the computation chain
+  - Dynamic imports (`await import('./estimate-versions.js')`) work fine in event handlers to avoid circular dependencies or reduce initial load
+  - TypeScript strict mode catches `undefined` vs `null` mismatches — use `|| null` to coerce `undefined` return values when the variable is typed as `T | null`
+  - The `buildUpgradedPins()` pattern (merge selected upgrades over current pins) keeps selective upgrade logic clean
 ---

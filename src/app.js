@@ -327,6 +327,13 @@ import {
 } from './tasks.js';
 import { recomputeFromVersion } from './recompute.js';
 import { diffVersions, exportDiffAsCSV } from './estimate-diff.js';
+import {
+  checkUpgrades,
+  getCatalogVersionList,
+  buildUpgradedPins,
+  previewUpgrade,
+  applyUpgrade,
+} from './catalog-upgrade.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -667,6 +674,10 @@ async function renderProjectDetail(params) {
     renderVersionDiff(projectId);
     return;
   }
+  if (subRoute === 'catalog-pins') {
+    renderCatalogPins(projectId);
+    return;
+  }
   if (subRoute === 'audit') {
     renderAuditLog(projectId);
     return;
@@ -720,6 +731,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/change-orders" class="btn btn-secondary">Change Orders</a>
       <a href="#/project/${escapeHtml(projectId)}/tasks" class="btn btn-secondary">Tasks</a>
       <a href="#/project/${escapeHtml(projectId)}/versions" class="btn btn-secondary">Versions</a>
+      <a href="#/project/${escapeHtml(projectId)}/catalog-pins" class="btn btn-secondary">Catalog Pins</a>
       <a href="#/project/${escapeHtml(projectId)}/audit" class="btn btn-secondary">Audit Log</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
@@ -5901,6 +5913,320 @@ function renderDiffResults(container, diff) {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    });
+  }
+}
+
+// ── Catalog Pins & Upgrade ───────────────────────────────────────────────────
+
+/**
+ * Render catalog version pinning and upgrade view.
+ * @param {string} projectId
+ */
+async function renderCatalogPins(projectId) {
+  renderMain(`<h2 class="view-title">Loading catalog pins...</h2>`);
+
+  const project = await getProject(projectId);
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const pins = {
+    costCodeVersionId: project.costCodeVersionId || null,
+    materialCodeVersionId: project.materialCodeVersionId || null,
+    wageVersionId: project.wageVersionId || null,
+  };
+
+  const upgrades = await checkUpgrades(pins);
+  const versions = await import('./estimate-versions.js').then((m) => m.listVersions(projectId));
+  const hasUpgrades = upgrades.some((u) => u.upgradeAvailable);
+
+  // Build catalog pin rows with upgrade indicators
+  const pinRows = upgrades.map((u) => {
+    const currentBadge = u.currentVersionId
+      ? `<span class="version-badge">${escapeHtml(u.currentVersionId.slice(0, 8))}...</span>`
+      : '<span class="text-muted">Not set</span>';
+    const currentInfo = u.currentTimestamp
+      ? `<br><span class="text-muted" style="font-size:var(--font-size-sm)">${escapeHtml(formatDate(u.currentTimestamp))}${u.currentAuthor ? ' by ' + escapeHtml(u.currentAuthor) : ''}</span>`
+      : '';
+    const latestBadge = u.latestVersionId
+      ? `<span class="version-badge">${escapeHtml(u.latestVersionId.slice(0, 8))}...</span>`
+      : '<span class="text-muted">None</span>';
+    const latestInfo = u.latestTimestamp
+      ? `<br><span class="text-muted" style="font-size:var(--font-size-sm)">${escapeHtml(formatDate(u.latestTimestamp))}${u.latestAuthor ? ' by ' + escapeHtml(u.latestAuthor) : ''}</span>`
+      : '';
+    const statusCell = u.upgradeAvailable
+      ? `<span style="color:var(--color-warning, #ffc107);font-weight:bold">${u.versionsAhead} version${u.versionsAhead !== 1 ? 's' : ''} behind</span>`
+      : '<span style="color:var(--color-success, #28a745)">Up to date</span>';
+
+    return `<tr>
+      <td>${escapeHtml(u.label)}</td>
+      <td>${currentBadge}${currentInfo}</td>
+      <td>${latestBadge}${latestInfo}</td>
+      <td>${statusCell}</td>
+    </tr>`;
+  }).join('');
+
+  // Build version list for upgrade source selection
+  const versionOptions = versions.length > 0
+    ? versions.map((v) =>
+        `<option value="${escapeHtml(v.versionId)}">${escapeHtml(v.versionName)} (${escapeHtml(formatDate(v.timestamp))})</option>`
+      ).join('')
+    : '';
+
+  // Build catalog version selectors for selective upgrade
+  /** @type {string[]} */
+  const catalogSelectors = [];
+  for (const u of upgrades) {
+    const allVersions = await getCatalogVersionList(u.catalogType);
+    const options = allVersions.map((v) => {
+      const selected = v.versionId === (/** @type {Record<string, any>} */ (pins)[
+        u.catalogType === 'cost_codes' ? 'costCodeVersionId' :
+        u.catalogType === 'material_codes' ? 'materialCodeVersionId' : 'wageVersionId'
+      ]) ? ' selected' : '';
+      return `<option value="${escapeHtml(v.versionId)}"${selected}>${escapeHtml(v.versionId.slice(0, 8))}... — ${escapeHtml(formatDate(v.timestamp))}${v.changeSummary ? ' — ' + escapeHtml(v.changeSummary) : ''}</option>`;
+    }).join('');
+
+    catalogSelectors.push(`
+      <div class="form-group">
+        <label>
+          <input type="checkbox" class="cp-upgrade-check" data-catalog="${escapeHtml(u.catalogType)}" ${u.upgradeAvailable ? 'checked' : ''}>
+          ${escapeHtml(u.label)}
+        </label>
+        <select class="form-control cp-version-select" data-catalog="${escapeHtml(u.catalogType)}" style="margin-top:var(--spacing-xs)">
+          ${options || '<option value="">(no versions available)</option>'}
+        </select>
+      </div>
+    `);
+  }
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">Catalog Pins — ${escapeHtml(project.name)}</h2>
+    </div>
+
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Current Catalog Pins</h3>
+      <p class="text-muted">Each estimate uses specific catalog versions. These pins determine which cost codes, material codes, and wage rates are used in calculations.</p>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Catalog</th>
+            <th>Pinned Version</th>
+            <th>Latest Available</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>${pinRows}</tbody>
+      </table>
+    </div>
+
+    ${hasUpgrades || versions.length > 0 ? `
+      <div class="card" style="margin-bottom:var(--spacing-md)">
+        <h3 class="card-title">Upgrade Catalogs</h3>
+        <p class="text-muted">Select which catalogs to upgrade and preview the impact before committing. You can selectively upgrade individual catalogs.</p>
+
+        ${versions.length > 0 ? `
+          <div class="form-group">
+            <label for="cp-source-version">Source Estimate Version</label>
+            <select id="cp-source-version" class="form-control">
+              ${versionOptions}
+            </select>
+            <span class="text-muted" style="font-size:var(--font-size-sm)">Select which version to upgrade from. The upgrade creates a new version with updated catalog pins.</span>
+          </div>
+        ` : `
+          <div class="empty-state" style="padding:var(--spacing-md)">
+            <p>Create an estimate version snapshot first before upgrading catalogs.</p>
+            <a href="#/project/${escapeHtml(projectId)}/versions" class="btn btn-primary">Go to Versions</a>
+          </div>
+        `}
+
+        ${versions.length > 0 ? `
+          <h4 style="margin-top:var(--spacing-md)">Select Catalogs to Upgrade</h4>
+          ${catalogSelectors.join('')}
+
+          <div class="form-group" style="margin-top:var(--spacing-md)">
+            <label for="cp-author">Author</label>
+            <input type="text" id="cp-author" class="form-control" value="${escapeHtml(project.estimator || '')}" placeholder="Your name">
+          </div>
+
+          <div class="form-actions" style="margin-top:var(--spacing-md)">
+            <button class="btn btn-secondary" id="cp-preview-btn">Preview Upgrade</button>
+            <button class="btn btn-primary" id="cp-apply-btn" disabled>Apply Upgrade</button>
+          </div>
+        ` : ''}
+      </div>
+    ` : `
+      <div class="card" style="margin-bottom:var(--spacing-md);border-left:4px solid var(--color-success, #28a745)">
+        <h3 class="card-title" style="color:var(--color-success, #28a745)">All Catalogs Up to Date</h3>
+        <p>No newer catalog versions are available.</p>
+      </div>
+    `}
+
+    <div id="cp-preview-result" style="margin-bottom:var(--spacing-md)"></div>
+  `);
+
+  if (versions.length === 0) return;
+
+  // ── Wire up event handlers ──
+
+  const previewBtn = /** @type {HTMLButtonElement|null} */ (document.getElementById('cp-preview-btn'));
+  const applyBtn = /** @type {HTMLButtonElement|null} */ (document.getElementById('cp-apply-btn'));
+  const sourceSelect = /** @type {HTMLSelectElement|null} */ (document.getElementById('cp-source-version'));
+  const resultDiv = document.getElementById('cp-preview-result');
+
+  /** @type {import('./catalog-upgrade.js').UpgradePreviewResult|null} */
+  let lastPreview = null;
+  /** @type {Record<string, any>|null} */
+  let sourceVersion = null;
+
+  /**
+   * Build new pins from the current checkbox/select state.
+   * @returns {import('./catalog-upgrade.js').CatalogPins}
+   */
+  function getSelectedPins() {
+    /** @type {Record<string, string>} */
+    const selectedUpgrades = {};
+    document.querySelectorAll('.cp-upgrade-check').forEach((cb) => {
+      const checkbox = /** @type {HTMLInputElement} */ (cb);
+      const catalogType = checkbox.getAttribute('data-catalog') || '';
+      if (checkbox.checked) {
+        const select = /** @type {HTMLSelectElement|null} */ (
+          document.querySelector(`.cp-version-select[data-catalog="${catalogType}"]`)
+        );
+        if (select && select.value) {
+          selectedUpgrades[catalogType] = select.value;
+        }
+      }
+    });
+    return buildUpgradedPins(pins, selectedUpgrades);
+  }
+
+  // Preview button
+  if (previewBtn && sourceSelect && resultDiv) {
+    previewBtn.addEventListener('click', async () => {
+      const versionId = sourceSelect.value;
+      if (!versionId) return;
+
+      previewBtn.disabled = true;
+      previewBtn.textContent = 'Computing preview...';
+      if (applyBtn) applyBtn.disabled = true;
+      resultDiv.innerHTML = `<div class="card"><p>Recomputing with upgraded catalog versions...</p></div>`;
+
+      try {
+        const { getVersionDetail } = await import('./estimate-versions.js');
+        sourceVersion = (await getVersionDetail(projectId, versionId)) || null;
+        if (!sourceVersion) {
+          resultDiv.innerHTML = `<div class="card" style="border-left:4px solid var(--color-danger, #dc3545)"><p>Version not found.</p></div>`;
+          return;
+        }
+
+        const newPins = getSelectedPins();
+
+        // Check if any catalogs actually changed
+        const samePins =
+          newPins.costCodeVersionId === sourceVersion.catalogPins.costCodeVersionId &&
+          newPins.materialCodeVersionId === sourceVersion.catalogPins.materialCodeVersionId &&
+          newPins.wageVersionId === sourceVersion.catalogPins.wageVersionId;
+
+        if (samePins) {
+          resultDiv.innerHTML = `
+            <div class="card" style="border-left:4px solid var(--color-warning, #ffc107)">
+              <h3 class="card-title">No Changes Selected</h3>
+              <p>The selected catalog versions are the same as the source version. Check at least one catalog to upgrade, or select a different target version.</p>
+            </div>`;
+          return;
+        }
+
+        lastPreview = await previewUpgrade(sourceVersion, newPins);
+
+        if (lastPreview.identical) {
+          resultDiv.innerHTML = `
+            <div class="card" style="border-left:4px solid var(--color-success, #28a745)">
+              <h3 class="card-title" style="color:var(--color-success, #28a745)">Preview: No Output Changes</h3>
+              <p>Upgrading the selected catalogs produces identical output. ${lastPreview.totalCellsChecked.toLocaleString()} cells checked in ${lastPreview.durationMs}ms.</p>
+              <p class="text-muted">You can still apply the upgrade to update the catalog pins for this estimate.</p>
+            </div>`;
+        } else {
+          const summaryRows = Object.entries(lastPreview.summary)
+            .filter(([, v]) => v.diffs > 0)
+            .map(([type, v]) => `<tr><td>${escapeHtml(getTypeLabel(type) || type)}</td><td>${v.checked.toLocaleString()}</td><td style="color:var(--color-danger, #dc3545)">${v.diffs.toLocaleString()}</td></tr>`)
+            .join('');
+
+          const diffSlice = lastPreview.diffs.slice(0, 100);
+          const diffRows = diffSlice.map((d) => `
+            <tr>
+              <td>${escapeHtml(getTypeLabel(d.dataType) || d.dataType)}</td>
+              <td>${d.rowIndex + 1}</td>
+              <td>${escapeHtml(d.field)}</td>
+              <td class="text-danger">${escapeHtml(d.originalValue != null ? String(d.originalValue) : '(empty)')}</td>
+              <td class="text-success">${escapeHtml(d.recomputedValue != null ? String(d.recomputedValue) : '(empty)')}</td>
+            </tr>`).join('');
+
+          resultDiv.innerHTML = `
+            <div class="card" style="border-left:4px solid var(--color-warning, #ffc107)">
+              <h3 class="card-title" style="color:var(--color-warning, #ffc107)">Preview: ${lastPreview.diffCount.toLocaleString()} Differences Found</h3>
+              <p>${lastPreview.totalCellsChecked.toLocaleString()} cells checked in ${lastPreview.durationMs}ms.</p>
+
+              <h4>Summary by Data Type</h4>
+              <table class="data-table">
+                <thead><tr><th>Data Type</th><th>Cells Checked</th><th>Differences</th></tr></thead>
+                <tbody>${summaryRows}</tbody>
+              </table>
+
+              <h4 style="margin-top:var(--spacing-md)">Differing Cells${lastPreview.diffCount > 100 ? ` (showing first 100 of ${lastPreview.diffCount.toLocaleString()})` : ''}</h4>
+              <div style="overflow-x:auto;max-height:400px;overflow-y:auto">
+                <table class="data-table">
+                  <thead><tr><th>Data Type</th><th>Row</th><th>Field</th><th>Original</th><th>Upgraded</th></tr></thead>
+                  <tbody>${diffRows}</tbody>
+                </table>
+              </div>
+            </div>`;
+        }
+
+        if (applyBtn) applyBtn.disabled = false;
+      } catch (err) {
+        resultDiv.innerHTML = `
+          <div class="card" style="border-left:4px solid var(--color-danger, #dc3545)">
+            <h3 class="card-title" style="color:var(--color-danger, #dc3545)">Preview Error</h3>
+            <p>${escapeHtml(err instanceof Error ? err.message : String(err))}</p>
+          </div>`;
+      } finally {
+        previewBtn.disabled = false;
+        previewBtn.textContent = 'Preview Upgrade';
+      }
+    });
+  }
+
+  // Apply button
+  if (applyBtn && sourceSelect && resultDiv) {
+    applyBtn.addEventListener('click', async () => {
+      if (!sourceVersion || !lastPreview) return;
+
+      const authorInput = /** @type {HTMLInputElement|null} */ (document.getElementById('cp-author'));
+      const author = authorInput ? authorInput.value.trim() || 'system' : 'system';
+
+      const diffMsg = lastPreview.identical
+        ? 'No output changes detected.'
+        : `${lastPreview.diffCount} output differences will be introduced.`;
+
+      if (!confirm(`Apply catalog upgrade?\n\n${diffMsg}\n\nThis creates a new estimate version with the upgraded catalog pins.`)) return;
+
+      applyBtn.disabled = true;
+      applyBtn.textContent = 'Applying...';
+
+      try {
+        const newVersion = await applyUpgrade(projectId, sourceVersion, lastPreview.newPins, author);
+        alert(`Catalog upgrade applied. New version "${newVersion.versionName}" created.`);
+        renderCatalogPins(projectId);
+      } catch (err) {
+        alert('Error applying upgrade: ' + (err instanceof Error ? err.message : String(err)));
+      } finally {
+        applyBtn.disabled = false;
+        applyBtn.textContent = 'Apply Upgrade';
+      }
     });
   }
 }
