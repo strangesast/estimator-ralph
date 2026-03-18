@@ -63,6 +63,8 @@
 - Revenue Budget has 3 tiers: Cost for Revenue Budget (per-line markup) → Revenue Budget Accumulation (by division) → Revenue Budget (summary)
 - Default markup is 15% per cost line; overridable per division via `markupOverrides` parameter
 - The `rb-` prefix is used for Revenue Budget UI elements, `crb-` for cost-for-revenue, `rba-` for accumulation
+- Estimate modules (DR, FP, EF) store a single `data` array in the record (simpler than budget modules' multi-tier pattern)
+- DR Estimate stored in `estimates` store keyed by `drestimate_{projectId}`, uses `dr-` prefix for UI elements
 
 ---
 
@@ -306,4 +308,17 @@
   - Record stores three arrays: `crbData`, `rbaData`, `rbData` (compared to Cost Budget's `accumData`, `budgetData`)
   - The `rb-` prefix is used for Revenue Budget element IDs, `crb-` for cost-for-revenue column toggle, `rba-` for accumulation column toggle
   - `computeAndSave()` takes optional `markupOverrides` parameter (Record<string, number> keyed by division) for per-division markup customization
+---
+
+## 2026-03-18 - US-021
+- What was implemented: DR Estimate module (`src/dr-estimate.js`) implementing 'DR Estimate': 303 rows × 52 columns, 92 formulas. Auto-calculates from Material Cost Entry, scopes, and wages. Builds line items from MCE data with wage-based labor calculations (burdened rate lookup from wage table), material cost calculations, waste factor adjustments, scope-level and division-level aggregates via SUMIFS, markup (default 10%), and contingency (default 5%). Dependency graph integration via engine.js for formula traceability. Summary functions for totals and by-division breakdown. UI at `#/project/{id}/dr-estimate` with summary card (labor/material/markup/contingency/grand total), division summary table, detail table with column toggle, recalculate button. Nav link added to project detail view.
+- Files changed: src/dr-estimate.js (new), src/app.js, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - DR Estimate stored in `estimates` store keyed by `drestimate_{projectId}` — single `data` array (simpler than multi-tier budget pattern)
+  - Estimate modules (DR, FP, EF) follow a simpler pattern than budget modules: one array of rows, not multi-tier
+  - Markup and contingency are configurable via options parameter: `{ markupPct, contingencyPct }`
+  - Scope/division aggregates computed in a second pass after building all rows
+  - The `dr-` prefix is used for DR Estimate element IDs and data-action attributes
+  - `getDivisionSummary()` provides per-division breakdown — useful for summary tables
+  - Upstream dependency: Material Cost Entry must have data; scopes and wages are optional enrichment
 ---

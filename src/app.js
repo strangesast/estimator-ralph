@@ -215,6 +215,18 @@ import {
   RB_HEADERS,
   isNumeric as isRbNumeric,
 } from './revenue-budget.js';
+import {
+  getDREstimateData,
+  getDREstimateMeta,
+  computeAndSave as computeDREstimate,
+  getSummary as getDRSummary,
+  getDivisionSummary as getDRDivisionSummary,
+  getDRFormulaInfo,
+  DR_COLUMNS,
+  DR_KEY_COLUMNS,
+  DR_HEADERS,
+  isNumeric as isDrNumeric,
+} from './dr-estimate.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -509,6 +521,10 @@ async function renderProjectDetail(params) {
     renderProjectRevenueBudget(projectId);
     return;
   }
+  if (subRoute === 'dr-estimate') {
+    renderProjectDREstimate(projectId);
+    return;
+  }
 
   renderMain(`<h2 class="view-title">Loading project...</h2>`);
 
@@ -550,6 +566,7 @@ async function renderProjectDetail(params) {
       <a href="#/project/${escapeHtml(projectId)}/other-costs" class="btn btn-secondary">Equip, Travel &amp; Other</a>
       <a href="#/project/${escapeHtml(projectId)}/cost-budget" class="btn btn-secondary">Cost Budget</a>
       <a href="#/project/${escapeHtml(projectId)}/revenue-budget" class="btn btn-secondary">Revenue Budget</a>
+      <a href="#/project/${escapeHtml(projectId)}/dr-estimate" class="btn btn-secondary">DR Estimate</a>
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="btn-import-itemcost-csv">Import Item Cost CSV</button>
@@ -2486,6 +2503,162 @@ async function renderProjectRevenueBudget(projectId) {
     toggleRbaBtn.addEventListener('click', () => {
       rbaShowAll = !rbaShowAll;
       renderProjectRevenueBudget(projectId);
+    });
+  }
+}
+
+// ─── DR Estimate ────────────────────────────────────────────────────────────
+
+let drShowAll = false;
+
+/**
+ * @param {string} projectId
+ */
+async function renderProjectDREstimate(projectId) {
+  renderMain(`<h2 class="view-title">Loading DR Estimate...</h2>`);
+
+  const [project, mceRows, scopeRows, wageRows] = await Promise.all([
+    getProject(projectId),
+    getMaterialCostEntries(projectId),
+    getScopes(projectId),
+    getWageEntries(),
+  ]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  if (!mceRows || mceRows.length === 0) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+        <h2 class="view-title">DR Estimate &mdash; ${escapeHtml(project.name)}</h2>
+      </div>
+      <div class="empty-state">
+        <h3>No material cost data available</h3>
+        <p>Complete the Material Cost Entry first, then return here to generate the DR Estimate.</p>
+        <a href="#/project/${escapeHtml(projectId)}/material-costs" class="btn btn-primary">Go to Material Cost Entry</a>
+      </div>
+    `);
+    return;
+  }
+
+  // Compute DR estimate
+  const drRows = await computeDREstimate(projectId, mceRows, scopeRows, wageRows, {}, 'user');
+  const summary = getDRSummary(drRows);
+  const divSummary = getDRDivisionSummary(drRows);
+  const meta = await getDREstimateMeta(projectId);
+
+  const metaInfo = meta
+    ? `<span class="text-muted" style="font-size:var(--font-size-sm)">${drRows.length} rows | ${formatDate(meta.timestamp || '')}</span>`
+    : '';
+
+  // Division summary table
+  let divBodyHtml = '';
+  for (const ds of divSummary) {
+    divBodyHtml += `<tr>
+      <td>${escapeHtml(ds.division)}</td>
+      <td style="text-align:right">${ds.laborCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.materialCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.totalCost.toFixed(2)}</td>
+      <td style="text-align:right">${ds.grandTotal.toFixed(2)}</td>
+    </tr>`;
+  }
+  divBodyHtml += `<tr style="font-weight:bold;border-top:2px solid var(--color-border)">
+    <td>TOTAL</td>
+    <td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.totalBaseCost.toFixed(2)}</td>
+    <td style="text-align:right">$${summary.grandTotal.toFixed(2)}</td>
+  </tr>`;
+
+  // Detail table
+  const cols = drShowAll ? DR_COLUMNS : DR_KEY_COLUMNS;
+  const headerCells = cols
+    .map((col) => `<th>${/** @type {Record<string, any>} */ (DR_HEADERS)[col] || col}</th>`)
+    .join('');
+
+  let bodyHtml = '';
+  for (const row of drRows) {
+    /** @type {Record<string, any>} */
+    const r = row;
+    const cells = cols.map((col) => {
+      const val = r[col] != null ? r[col] : '';
+      const displayVal = isDrNumeric(col) && typeof val === 'number'
+        ? (col === 'laborPct' || col === 'materialPct' || col === 'markupPct' || col === 'contingencyPct'
+          ? val.toFixed(1) + '%'
+          : val.toFixed(2))
+        : String(val);
+      const cls = isDrNumeric(col) ? ' style="text-align:right"' : '';
+      return `<td${cls}>${escapeHtml(displayVal)}</td>`;
+    }).join('');
+    bodyHtml += `<tr>${cells}</tr>`;
+  }
+
+  // Markup and contingency percentages for display
+  const markupPct = drRows.length > 0 ? drRows[0].markupPct : 10;
+  const contingencyPct = drRows.length > 0 ? drRows[0].contingencyPct : 5;
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; Project</a>
+      <h2 class="view-title">DR Estimate &mdash; ${escapeHtml(project.name)}</h2>
+      ${metaInfo}
+    </div>
+    <div class="toolbar" style="margin-bottom:var(--spacing-md)">
+      <button class="btn btn-primary" id="dr-recalc-btn">Recalculate</button>
+      <button class="btn btn-secondary" id="dr-toggle-cols">${drShowAll ? 'Key Columns' : 'All Columns'}</button>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">DR Estimate Summary</h3>
+      <table class="detail-table">
+        <tr><td class="detail-label">Total Labor Cost</td><td style="text-align:right">$${summary.totalLaborCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Total Material Cost</td><td style="text-align:right">$${summary.totalMaterialCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Base Cost</td><td style="text-align:right">$${summary.totalBaseCost.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Markup (${markupPct}%)</td><td style="text-align:right">$${summary.totalMarkup.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Contingency (${contingencyPct}%)</td><td style="text-align:right">$${summary.totalContingency.toFixed(2)}</td></tr>
+        <tr style="font-weight:bold;border-top:2px solid var(--color-border)"><td class="detail-label">Grand Total</td><td style="text-align:right">$${summary.grandTotal.toFixed(2)}</td></tr>
+        <tr><td class="detail-label">Rows</td><td style="text-align:right">${summary.rowCount}</td></tr>
+        <tr><td class="detail-label">Scopes</td><td style="text-align:right">${summary.scopeCount}</td></tr>
+        <tr><td class="detail-label">Divisions</td><td style="text-align:right">${summary.divisionCount}</td></tr>
+      </table>
+    </div>
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">By Division (${divSummary.length} divisions)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Division</th><th>Labor $</th><th>Material $</th><th>Base Cost</th><th>Grand Total</th></tr></thead>
+          <tbody>${divBodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">DR Estimate Detail (${drRows.length} rows)</h3>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${headerCells}</tr></thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `);
+
+  // Button handlers
+  const recalcBtn = document.getElementById('dr-recalc-btn');
+  if (recalcBtn) {
+    recalcBtn.addEventListener('click', async () => {
+      recalcBtn.textContent = 'Recalculating...';
+      recalcBtn.setAttribute('disabled', 'true');
+      renderProjectDREstimate(projectId);
+    });
+  }
+
+  const toggleBtn = document.getElementById('dr-toggle-cols');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      drShowAll = !drShowAll;
+      renderProjectDREstimate(projectId);
     });
   }
 }
