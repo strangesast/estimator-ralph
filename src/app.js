@@ -326,6 +326,7 @@ import {
   TASK_CATEGORIES,
 } from './tasks.js';
 import { recomputeFromVersion } from './recompute.js';
+import { diffVersions, exportDiffAsCSV } from './estimate-diff.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -660,6 +661,10 @@ async function renderProjectDetail(params) {
     } else {
       renderProjectVersions(projectId);
     }
+    return;
+  }
+  if (subRoute === 'version-diff') {
+    renderVersionDiff(projectId);
     return;
   }
 
@@ -5128,6 +5133,7 @@ async function renderProjectVersions(projectId) {
     </div>
     <div class="toolbar" style="margin-bottom:var(--spacing-md)">
       <button class="btn btn-primary" id="ev-create-btn">Create Version Snapshot</button>
+      ${versions.length >= 2 ? `<a href="#/project/${escapeHtml(projectId)}/version-diff" class="btn btn-secondary">Compare Versions</a>` : ''}
       <span class="text-muted" style="margin-left:var(--spacing-sm)">Working version is the current live estimate data.</span>
     </div>
     ${versions.length > 0 ? `
@@ -5460,6 +5466,263 @@ async function renderVersionDetail(projectId, versionId) {
       `;
     });
   });
+}
+
+// ── Version Diff ────────────────────────────────────────────────────────────
+
+/**
+ * Render version diff selection and results page.
+ * @param {string} projectId
+ */
+async function renderVersionDiff(projectId) {
+  renderMain(`<h2 class="view-title">Loading versions...</h2>`);
+
+  const project = await getProject(projectId);
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2></div>`);
+    return;
+  }
+
+  const versions = await listVersions(projectId);
+  if (versions.length < 2) {
+    renderMain(`
+      <div class="view-header">
+        <a href="#/project/${escapeHtml(projectId)}/versions" class="btn btn-secondary">&larr; Versions</a>
+        <h2 class="view-title">Compare Versions</h2>
+      </div>
+      <div class="empty-state"><h3>Need at least 2 versions to compare</h3></div>
+    `);
+    return;
+  }
+
+  const versionOptions = versions.map((v) =>
+    `<option value="${escapeHtml(v.versionId)}">${escapeHtml(v.versionName)} (${escapeHtml(formatDate(v.timestamp))})</option>`
+  ).join('');
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}/versions" class="btn btn-secondary">&larr; Versions</a>
+      <h2 class="view-title">Compare Versions — ${escapeHtml(project.name)}</h2>
+    </div>
+
+    <div class="card" style="margin-bottom:var(--spacing-md)">
+      <h3 class="card-title">Select Versions</h3>
+      <div style="display:flex;gap:var(--spacing-md);align-items:flex-end;flex-wrap:wrap">
+        <div class="form-group" style="margin-bottom:0">
+          <label for="diff-version-a">From (older)</label>
+          <select id="diff-version-a" class="form-control">${versionOptions}</select>
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label for="diff-version-b">To (newer)</label>
+          <select id="diff-version-b" class="form-control">${versionOptions}</select>
+        </div>
+        <button class="btn btn-primary" id="diff-run-btn">Compare</button>
+      </div>
+    </div>
+
+    <div id="diff-result-container"></div>
+  `);
+
+  // Pre-select: oldest first, newest second
+  const selectA = /** @type {HTMLSelectElement|null} */ (document.getElementById('diff-version-a'));
+  const selectB = /** @type {HTMLSelectElement|null} */ (document.getElementById('diff-version-b'));
+  if (selectA && selectB && versions.length >= 2) {
+    selectA.value = versions[versions.length - 1].versionId; // oldest
+    selectB.value = versions[0].versionId; // newest
+  }
+
+  const runBtn = /** @type {HTMLButtonElement|null} */ (document.getElementById('diff-run-btn'));
+  if (runBtn && selectA && selectB) {
+    runBtn.addEventListener('click', async () => {
+      const versionIdA = selectA.value;
+      const versionIdB = selectB.value;
+      if (versionIdA === versionIdB) {
+        alert('Please select two different versions.');
+        return;
+      }
+
+      const container = document.getElementById('diff-result-container');
+      if (!container) return;
+
+      runBtn.disabled = true;
+      runBtn.textContent = 'Comparing...';
+      container.innerHTML = `<div class="card"><p>Comparing versions...</p></div>`;
+
+      try {
+        const diff = await diffVersions(projectId, versionIdA, versionIdB);
+        renderDiffResults(container, diff);
+      } catch (err) {
+        container.innerHTML = `
+          <div class="card" style="border-left:4px solid var(--color-danger, #dc3545)">
+            <h3 class="card-title" style="color:var(--color-danger, #dc3545)">Comparison Error</h3>
+            <p>${escapeHtml(err instanceof Error ? err.message : String(err))}</p>
+          </div>`;
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = 'Compare';
+      }
+    });
+  }
+}
+
+/**
+ * Render diff results into a container element.
+ * @param {HTMLElement} container
+ * @param {import('./estimate-diff.js').VersionDiffResult} diff
+ */
+function renderDiffResults(container, diff) {
+  const s = diff.summary;
+  const totalChanges = s.totalInputChanges + s.totalOutputChanges + s.totalCatalogChanges;
+  const impactSign = s.dollarImpact >= 0 ? '+' : '';
+  const impactColor = s.dollarImpact === 0 ? 'inherit' : (s.dollarImpact > 0 ? 'var(--color-success, #28a745)' : 'var(--color-danger, #dc3545)');
+
+  // Summary cards
+  let html = `
+    <div class="project-summary-grid" style="margin-bottom:var(--spacing-md)">
+      <div class="card">
+        <h3 class="card-title">Summary</h3>
+        <table class="detail-table">
+          <tr><td class="detail-label">From</td><td>${escapeHtml(diff.versionNameA)}</td></tr>
+          <tr><td class="detail-label">To</td><td>${escapeHtml(diff.versionNameB)}</td></tr>
+          <tr><td class="detail-label">Total Changes</td><td>${totalChanges.toLocaleString()}</td></tr>
+          <tr><td class="detail-label">Completed in</td><td>${diff.durationMs}ms</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h3 class="card-title">Changes by Level</h3>
+        <table class="detail-table">
+          <tr><td class="detail-label">Input Changes</td><td>${s.totalInputChanges.toLocaleString()}</td></tr>
+          <tr><td class="detail-label">Catalog Changes</td><td>${s.totalCatalogChanges.toLocaleString()}</td></tr>
+          <tr><td class="detail-label">Output Changes</td><td>${s.totalOutputChanges.toLocaleString()}</td></tr>
+          <tr><td class="detail-label">Dollar Impact</td><td style="color:${impactColor};font-weight:bold">${impactSign}$${Math.abs(s.dollarImpact).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
+        </table>
+      </div>
+    </div>
+  `;
+
+  // Export button
+  html += `<div class="toolbar" style="margin-bottom:var(--spacing-md)"><button class="btn btn-secondary" id="diff-export-btn">Export Diff as CSV</button></div>`;
+
+  // Catalog changes section
+  const catalogsWithChanges = diff.catalogChanges.filter((c) => c.changed);
+  if (catalogsWithChanges.length > 0) {
+    const catRows = catalogsWithChanges.map((c) => `
+      <tr>
+        <td>${escapeHtml(c.catalogType)}</td>
+        <td>${c.versionA ? escapeHtml(c.versionA.slice(0, 8)) + '...' : '(none)'}</td>
+        <td>${c.versionB ? escapeHtml(c.versionB.slice(0, 8)) + '...' : '(none)'}</td>
+        <td>${c.addedCount}</td>
+        <td>${c.removedCount}</td>
+        <td>${c.modifiedCount}</td>
+      </tr>
+    `).join('');
+
+    html += `
+      <h3>Catalog Changes</h3>
+      <table class="data-table" style="margin-bottom:var(--spacing-md)">
+        <thead><tr><th>Catalog</th><th>Version A</th><th>Version B</th><th>Added</th><th>Removed</th><th>Modified</th></tr></thead>
+        <tbody>${catRows}</tbody>
+      </table>
+    `;
+  }
+
+  // Changes by category
+  const categoryEntries = Object.entries(s.byCategory).filter(([, v]) => v.inputs > 0 || v.outputs > 0);
+  if (categoryEntries.length > 0) {
+    const catSummaryRows = categoryEntries.map(([type, v]) => `
+      <tr>
+        <td>${escapeHtml(getTypeLabel(type) || type)}</td>
+        <td>${v.inputs.toLocaleString()}</td>
+        <td>${v.outputs.toLocaleString()}</td>
+      </tr>
+    `).join('');
+
+    html += `
+      <h3>Changes by Category</h3>
+      <table class="data-table" style="margin-bottom:var(--spacing-md)">
+        <thead><tr><th>Data Type</th><th>Input Changes</th><th>Output Changes</th></tr></thead>
+        <tbody>${catSummaryRows}</tbody>
+      </table>
+    `;
+  }
+
+  // Detail view: input changes (first 200)
+  if (diff.inputChanges.length > 0) {
+    const inputSlice = diff.inputChanges.slice(0, 200);
+    const inputRows = inputSlice.map((c) => `
+      <tr>
+        <td>${escapeHtml(getTypeLabel(c.dataType) || c.dataType)}</td>
+        <td>${c.rowIndex + 1}</td>
+        <td>${escapeHtml(c.field)}</td>
+        <td><span class="status-badge status-${c.changeType === 'added' ? 'active' : c.changeType === 'removed' ? 'closed' : 'draft'}">${c.changeType}</span></td>
+        <td>${escapeHtml(c.valueA != null ? String(c.valueA) : '(empty)')}</td>
+        <td>${escapeHtml(c.valueB != null ? String(c.valueB) : '(empty)')}</td>
+      </tr>
+    `).join('');
+
+    html += `
+      <h3>Input Changes${diff.inputChanges.length > 200 ? ` (showing 200 of ${diff.inputChanges.length.toLocaleString()})` : ''}</h3>
+      <div style="overflow-x:auto;max-height:400px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th>Data Type</th><th>Row</th><th>Field</th><th>Change</th><th>Value A</th><th>Value B</th></tr></thead>
+          <tbody>${inputRows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // Detail view: output changes (first 200)
+  if (diff.outputChanges.length > 0) {
+    const outputSlice = diff.outputChanges.slice(0, 200);
+    const outputRows = outputSlice.map((c) => `
+      <tr>
+        <td>${escapeHtml(getTypeLabel(c.dataType) || c.dataType)}</td>
+        <td>${c.rowIndex + 1}</td>
+        <td>${escapeHtml(c.field)}</td>
+        <td><span class="status-badge status-${c.changeType === 'added' ? 'active' : c.changeType === 'removed' ? 'closed' : 'draft'}">${c.changeType}</span></td>
+        <td>${escapeHtml(c.valueA != null ? String(c.valueA) : '(empty)')}</td>
+        <td>${escapeHtml(c.valueB != null ? String(c.valueB) : '(empty)')}</td>
+      </tr>
+    `).join('');
+
+    html += `
+      <h3>Output Changes${diff.outputChanges.length > 200 ? ` (showing 200 of ${diff.outputChanges.length.toLocaleString()})` : ''}</h3>
+      <div style="overflow-x:auto;max-height:400px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th>Data Type</th><th>Row</th><th>Field</th><th>Change</th><th>Value A</th><th>Value B</th></tr></thead>
+          <tbody>${outputRows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (totalChanges === 0) {
+    html += `
+      <div class="card" style="border-left:4px solid var(--color-success, #28a745)">
+        <h3 class="card-title" style="color:var(--color-success, #28a745)">No Differences</h3>
+        <p>These two versions are identical.</p>
+      </div>
+    `;
+  }
+
+  container.innerHTML = html;
+
+  // Export button handler
+  const exportBtn = document.getElementById('diff-export-btn');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      const csv = exportDiffAsCSV(diff);
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `diff_${diff.versionNameA}_vs_${diff.versionNameB}.csv`.replace(/[^a-zA-Z0-9_.-]/g, '_');
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  }
 }
 
 // --- Init ---
