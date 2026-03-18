@@ -15,6 +15,8 @@
 - Use `<details>` HTML element for expandable form sections (e.g., additional fields in modal forms)
 - Column toggle pattern: module-level boolean flag + re-render to switch between key/full column views
 - Computed fields pattern: recalculate on every CRUD/import via a pure function, skip those fields in form inputs
+- Project sub-routes: `#/project/{id}/scopes` — renderProjectDetail dispatches to sub-view based on params[1]
+- Per-project data (scopes, imports) stored in `estimates` store keyed by `{type}_{projectId}` (e.g., `scopes_abc123`)
 
 ---
 
@@ -79,4 +81,15 @@
   - Use `data-action="proj-edit"` prefix pattern for project action buttons to avoid conflicts
   - Clicking table rows navigates to detail, but action buttons use `e.stopPropagation()` to prevent navigation
   - Status badge CSS classes: `.status-draft`, `.status-active`, `.status-complete`
+---
+
+## 2026-03-18 - US-007
+- What was implemented: Scopes and alternates configuration with 55-column schema, per-project CRUD (create/update/delete), CSV import, UI view at #/project/{id}/scopes with table (add/edit/delete), modal form with expandable additional fields, column toggle (key 9 columns vs all 55), navigation link from project detail view
+- Files changed: src/scopes.js (new), src/app.js, prd.json
+- **Learnings for future iterations:**
+  - Scopes are per-project data, not a global catalog — stored in the `estimates` IndexedDB store keyed by `scopes_{projectId}`
+  - Project sub-routes handled by checking `params[1]` in `renderProjectDetail()` — e.g., `#/project/{id}/scopes` dispatches to `renderProjectScopes()`
+  - The `scope-` prefix is used for scope data-action attributes to avoid conflicts with other views
+  - ScopeEntry typedef must include ALL 55 properties or TypeScript will error on object literals with unknown properties
+  - Dynamic import `await import('./cost-codes.js')` used in scopes.js to access `parseCSV()` without a static circular dependency
 ---

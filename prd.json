@@ -126,7 +126,7 @@
         "Typecheck passes"
       ],
       "priority": 7,
-      "passes": false,
+      "passes": true,
       "notes": "200 rows × 55 columns, 726 formulas including 600 cross-sheet references."
     },
     {

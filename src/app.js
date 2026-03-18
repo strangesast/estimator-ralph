@@ -47,6 +47,16 @@ import {
   updateProject,
   deleteProject,
 } from './projects.js';
+import {
+  getScopes,
+  createScope,
+  updateScope,
+  deleteScope,
+  importScopesFromCSV,
+  SCOPE_COLUMNS,
+  SCOPE_KEY_COLUMNS,
+  SCOPE_HEADERS,
+} from './scopes.js';
 
 /** Route definitions: hash path → render function
  * @type {Record<string, (params?: string[]) => void>}
@@ -281,13 +291,20 @@ function setupProjectListListeners(projects) {
 }
 
 /**
- * Render the project detail/summary view.
+ * Render the project detail/summary view, or dispatch to a sub-view.
  * @param {string[]} [params]
  */
 async function renderProjectDetail(params) {
   const projectId = params && params[0];
   if (!projectId) {
     renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  // Check for sub-routes like /project/{id}/scopes
+  const subRoute = params && params[1];
+  if (subRoute === 'scopes') {
+    renderProjectScopes(projectId);
     return;
   }
 
@@ -317,6 +334,9 @@ async function renderProjectDetail(params) {
       <h2 class="view-title">${escapeHtml(project.name)}</h2>
       <span class="status-badge status-${escapeHtml(project.status || 'draft')}">${escapeHtml(project.status || 'draft')}</span>
       <span class="version-badge">v${project.version || 1}</span>
+    </div>
+    <div class="project-nav" style="margin-bottom:var(--spacing-md)">
+      <a href="#/project/${escapeHtml(projectId)}/scopes" class="btn btn-secondary">Scopes &amp; Alternates</a>
     </div>
     <div class="project-summary-grid">
       <div class="card">
@@ -961,6 +981,210 @@ function setupWageListeners(entries) {
       if (entry && confirm(`Delete wage entry ${entry.tradeCode}?`)) {
         await deleteWageEntry(id, 'user');
         renderWageCalculator();
+      }
+    });
+  });
+}
+
+/** Whether to show all 55 columns or just key columns in the scopes view. */
+let scopesShowAll = false;
+
+/**
+ * Render the scopes & alternates view for a project.
+ * @param {string} projectId
+ */
+async function renderProjectScopes(projectId) {
+  renderMain(`<h2 class="view-title">Loading scopes...</h2>`);
+
+  const [project, scopes] = await Promise.all([getProject(projectId), getScopes(projectId)]);
+
+  if (!project) {
+    renderMain(`<div class="empty-state"><h2>Project not found</h2><p><a href="#/projects">Back to Projects</a></p></div>`);
+    return;
+  }
+
+  const tableColumns = scopesShowAll ? SCOPE_COLUMNS : SCOPE_KEY_COLUMNS;
+
+  let tableHtml = '';
+  if (scopes.length === 0) {
+    tableHtml = `<div class="empty-state"><p>No scopes defined. Add scopes or import from CSV.</p></div>`;
+  } else {
+    const headerRow = tableColumns
+      .map((col) => `<th>${SCOPE_HEADERS[col] || col}</th>`)
+      .join('') + '<th>Actions</th>';
+    const bodyRows = scopes
+      .map(
+        (row) =>
+          '<tr>' +
+          tableColumns.map((col) => `<td>${escapeHtml(String(/** @type {Record<string, any>} */ (row)[col] ?? ''))}</td>`).join('') +
+          `<td class="action-cell">
+            <button class="btn btn-secondary btn-sm" data-action="scope-edit" data-id="${escapeHtml(row.id)}">Edit</button>
+            <button class="btn btn-danger btn-sm" data-action="scope-delete" data-id="${escapeHtml(row.id)}">Delete</button>
+          </td>` +
+          '</tr>'
+      )
+      .join('');
+    tableHtml = `<div class="table-scroll"><table class="data-table"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  }
+
+  const toggleLabel = scopesShowAll ? 'Show Key Columns' : 'Show All Columns';
+
+  renderMain(`
+    <div class="view-header">
+      <a href="#/project/${escapeHtml(projectId)}" class="btn btn-secondary">&larr; ${escapeHtml(project.name)}</a>
+      <h2 class="view-title">Scopes &amp; Alternates</h2>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btn-add-scope">Add Scope</button>
+      <button class="btn btn-secondary" id="btn-import-scope-csv">Import CSV</button>
+      <input type="file" id="scope-csv-file-input" accept=".csv" style="display:none">
+      <button class="btn btn-secondary" id="btn-toggle-scope-columns">${toggleLabel}</button>
+      <span class="record-count">${scopes.length} scope entries</span>
+    </div>
+    <div class="card">
+      ${tableHtml}
+    </div>
+    <div id="scope-modal" class="modal" style="display:none">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <h3 id="scope-modal-title">Add Scope</h3>
+        <form id="scope-form">
+          <input type="hidden" id="scope-id" value="">
+          ${SCOPE_KEY_COLUMNS.filter((c) => c !== 'status').map(
+            (col) => `
+            <div class="form-group">
+              <label class="form-label" for="scope-${col}">${SCOPE_HEADERS[col] || col}</label>
+              <input class="form-input" type="text" id="scope-${col}" name="${col}">
+            </div>`
+          ).join('')}
+          <details class="form-details">
+            <summary class="form-details-summary">Additional Fields</summary>
+            ${SCOPE_COLUMNS.filter((c) => !SCOPE_KEY_COLUMNS.includes(c) && c !== 'status').map(
+              (col) => `
+              <div class="form-group">
+                <label class="form-label" for="scope-${col}">${SCOPE_HEADERS[col] || col}</label>
+                <input class="form-input" type="text" id="scope-${col}" name="${col}">
+              </div>`
+            ).join('')}
+          </details>
+          <div class="form-group">
+            <label class="form-label" for="scope-status">Status</label>
+            <input class="form-input" type="text" id="scope-status" name="status" value="active">
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="btn-cancel-scope-modal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `);
+
+  setupScopeListeners(projectId, scopes);
+}
+
+/**
+ * Set up event listeners for the scopes view.
+ * @param {string} projectId
+ * @param {Record<string, any>[]} scopes
+ */
+function setupScopeListeners(projectId, scopes) {
+  const addBtn = document.getElementById('btn-add-scope');
+  const importBtn = document.getElementById('btn-import-scope-csv');
+  const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById('scope-csv-file-input'));
+  const toggleBtn = document.getElementById('btn-toggle-scope-columns');
+  const modal = document.getElementById('scope-modal');
+  const form = /** @type {HTMLFormElement|null} */ (document.getElementById('scope-form'));
+  const cancelBtn = document.getElementById('btn-cancel-scope-modal');
+  const modalTitle = document.getElementById('scope-modal-title');
+  const idField = /** @type {HTMLInputElement|null} */ (document.getElementById('scope-id'));
+
+  if (addBtn && modal && modalTitle && idField) {
+    addBtn.addEventListener('click', () => {
+      modalTitle.textContent = 'Add Scope';
+      idField.value = '';
+      if (form) form.reset();
+      const statusInput = /** @type {HTMLInputElement|null} */ (document.getElementById('scope-status'));
+      if (statusInput) statusInput.value = 'active';
+      modal.style.display = 'flex';
+    });
+  }
+
+  if (cancelBtn && modal) {
+    cancelBtn.addEventListener('click', () => {
+      modal.style.display = 'none';
+    });
+    const backdrop = modal.querySelector('.modal-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        modal.style.display = 'none';
+      });
+    }
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      scopesShowAll = !scopesShowAll;
+      renderProjectScopes(projectId);
+    });
+  }
+
+  if (importBtn && fileInput) {
+    importBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const text = await file.text();
+      await importScopesFromCSV(projectId, text, 'user');
+      renderProjectScopes(projectId);
+    });
+  }
+
+  if (form && modal && idField) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(form);
+      /** @type {Record<string, any>} */
+      const data = {};
+      for (const col of SCOPE_COLUMNS) {
+        data[col] = /** @type {string} */ (formData.get(col)) || '';
+      }
+
+      if (idField.value) {
+        await updateScope(projectId, idField.value, data, 'user');
+      } else {
+        await createScope(projectId, /** @type {any} */ (data), 'user');
+      }
+      modal.style.display = 'none';
+      renderProjectScopes(projectId);
+    });
+  }
+
+  // Edit buttons
+  document.querySelectorAll('[data-action="scope-edit"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      const scope = scopes.find((s) => s.id === id);
+      if (!scope || !modal || !modalTitle || !idField) return;
+      modalTitle.textContent = 'Edit Scope';
+      idField.value = id || '';
+      for (const col of SCOPE_COLUMNS) {
+        const input = /** @type {HTMLInputElement|null} */ (document.getElementById(`scope-${col}`));
+        if (input) input.value = /** @type {Record<string, any>} */ (scope)[col] || '';
+      }
+      modal.style.display = 'flex';
+    });
+  });
+
+  // Delete buttons
+  document.querySelectorAll('[data-action="scope-delete"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      const scope = scopes.find((s) => s.id === id);
+      if (scope && confirm(`Delete scope "${scope.scopeCode}"?`)) {
+        await deleteScope(projectId, id, 'user');
+        renderProjectScopes(projectId);
       }
     });
   });
