@@ -31,6 +31,9 @@
 - Supported functions: CEIL, FLOOR, ROUND, MIN, MAX, ABS, IF, SUM, LOOKUP, PI
 - LOOKUP(catalogType, matchField, matchValue, returnField) for catalog-driven values
 - Legacy `evaluate(expression, variables)` API preserved for backward compatibility
+- `formatCurrency()` from `ui.js` for currency display in tables
+- `.form-row` CSS class for side-by-side form fields; `.form-section-label` for section dividers in modals
+- Sample data pattern: export a `loadSample*()` function + `SAMPLE_*` const array; wired to empty state "Load Sample Data" button
 
 ---
 
@@ -85,4 +88,15 @@
   - Modal overlay is appended to the route container, not body — keeps it scoped to the page
   - Chip colors defined per cost category in CSS; reusable for material codes and other typed enums
   - The `confirm()` dialog is used for delete confirmation — simple and effective for this app
+---
+
+## 2026-03-18 - US-005
+- What was implemented: Material code catalog with schema (code, description, unit_cost, purchase_unit, supplier, waste_factor_default, plus product spec attributes: size, weight, color, material_type, manufacturer), CSV import, searchable table UI with togglable key/full columns, add/edit/delete CRUD, version indicator, 110 sample material codes, empty state with Import/Load Sample buttons
+- Files changed: src/material-codes.js (new), src/app.js (route wiring), src/styles.css (form-row, form-section-label, material-code__code styles)
+- **Learnings for future iterations:**
+  - Use `parseNumber(raw, fallback)` for numeric CSV fields to handle currency symbols and commas
+  - Toggle column visibility via a module-scoped `showAllColumns` boolean + refresh
+  - Product spec attributes are optional — store only when CSV has the column or user fills the field
+  - Sample data loads 110 materials across 11 trade categories (gypsum, framing, ceilings, fasteners, insulation, paint, flooring, concrete, doors, electrical, plumbing, HVAC, fire protection, waterproofing)
+  - The `PURCHASE_UNITS` array serves as the dropdown options for the purchase unit select field
 ---

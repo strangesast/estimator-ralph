@@ -212,7 +212,7 @@
         "Typecheck passes"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "Added waste_factor_default so calculation templates can inherit default waste % from the material catalog. Sample data includes 110 pre-loaded material codes."
     },
     {
