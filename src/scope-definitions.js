@@ -113,6 +113,19 @@ const SAMPLE_SCOPE_DEFINITIONS = [
     default_calculation_templates: ['equip-rental', 'travel'],
     custom_fields: [],
   },
+  {
+    code: 'floor-systems',
+    name: 'Floor Systems',
+    description: 'Multi-story floor system estimating with per-floor geometric quantity calculations. Computes concrete volumes, slab areas, and cylinder/column quantities using geometric formulas for each floor level.',
+    category: 'Structure',
+    takeoff_categories: ['floors', 'concrete', 'slab', 'columns', 'floor-systems'],
+    default_calculation_templates: ['floor-concrete-cylinders', 'floor-slab-area'],
+    custom_fields: [
+      { field_name: 'floor_count', label: 'Floor Count', field_type: 'number', default_value: '5', options: '', required: true },
+      { field_name: 'typical_floor_height', label: 'Typical Floor Height (ft)', field_type: 'number', default_value: '10', options: '', required: true },
+      { field_name: 'building_type', label: 'Building Type', field_type: 'select', default_value: 'residential', options: 'residential,commercial,mixed-use,parking', required: false },
+    ],
+  },
 ];
 
 /**

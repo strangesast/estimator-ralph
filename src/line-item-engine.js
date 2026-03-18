@@ -67,6 +67,48 @@ import { evaluateAll } from './engine.js';
  * @property {Record<string, string>} explanations
  */
 
+// ===== Per-Floor Record Expansion =====
+
+/**
+ * Expand per-floor records from a FloorCount input.
+ * If the template has a FloorCount input formula and the calculation has a FloorCount value,
+ * generates one synthetic record per floor so each floor evaluates independently.
+ *
+ * @param {CalculationTemplate} template
+ * @param {Record<string, number>} inputValues - The active calculation's input values
+ * @param {Record<string, any>[]} existingRecords - Already-assigned takeoff records
+ * @returns {Record<string, any>[]} - Expanded records (original + per-floor synthetics)
+ */
+export function expandFloorRecords(template, inputValues, existingRecords) {
+  const floorCountFormula = template.formulas.find(
+    f => f.name === 'FloorCount' && f.classification === 'input',
+  );
+  if (!floorCountFormula) return existingRecords;
+
+  const floorCount = inputValues.FloorCount || floorCountFormula.default_value || 0;
+  if (!floorCount || floorCount <= 0) return existingRecords;
+
+  // If we already have per-floor records matching the floor count, use them as-is
+  if (existingRecords.length === floorCount) return existingRecords;
+
+  // If there are existing records, return them unchanged (user-assigned takeoff data)
+  if (existingRecords.length > 0) return existingRecords;
+
+  // Generate synthetic per-floor records
+  /** @type {Record<string, any>[]} */
+  const floorRecords = [];
+  for (let floor = 1; floor <= floorCount; floor++) {
+    floorRecords.push({
+      id: `floor-${floor}`,
+      description: `Floor ${floor}`,
+      floor_number: floor,
+      scope: `Floor ${floor} of ${floorCount}`,
+      _synthetic: true,
+    });
+  }
+  return floorRecords;
+}
+
 // ===== Core Pipeline =====
 
 /**
@@ -75,6 +117,9 @@ import { evaluateAll } from './engine.js';
  * For each line item rule in the template:
  * - Rules WITH source_record_field: one line item per takeoff record
  * - Rules WITHOUT source_record_field: one scalar line item per rule
+ *
+ * Per-floor expansion: if the template has a FloorCount input and no takeoff records are
+ * assigned, synthetic per-floor records are generated so each floor evaluates independently.
  *
  * cost_quantity = quantity with waste applied (fractional, NOT rounded per row)
  * Scope-level aggregation: CEIL(SUM(cost_quantity)) × unit_rate
@@ -101,6 +146,9 @@ export function evaluateCalculation(activeCalc, template, partitionRecords, cata
     }
   }
 
+  // Per-floor expansion: generate synthetic records when FloorCount is present and no records assigned
+  const expandedRecords = expandFloorRecords(template, mergedInputs, partitionRecords);
+
   // Evaluate all formulas
   const evalResult = evaluateAll(formulas, mergedInputs, catalogs);
   const { values, explanations } = evalResult;
@@ -115,9 +163,9 @@ export function evaluateCalculation(activeCalc, template, partitionRecords, cata
   for (const rule of rules) {
     const mappings = rule.output_mappings || {};
 
-    if (rule.source_record_field && partitionRecords.length > 0) {
-      // Per-record line items: one per takeoff record
-      for (const record of partitionRecords) {
+    if (rule.source_record_field && expandedRecords.length > 0) {
+      // Per-record line items: one per takeoff record (including synthetic per-floor records)
+      for (const record of expandedRecords) {
         const recordInputs = { ...mergedInputs };
 
         // Override the source formula with the record's field value
@@ -140,7 +188,7 @@ export function evaluateCalculation(activeCalc, template, partitionRecords, cata
         );
         lineItems.push(lineItem);
       }
-    } else if (rule.source_record_field && partitionRecords.length === 0) {
+    } else if (rule.source_record_field && expandedRecords.length === 0) {
       // Has source_record_field but no records — use the already-evaluated values (defaults)
       const lineItem = buildLineItem(
         rule, mappings, values, explanations, formulaMap,
@@ -466,13 +514,16 @@ export async function evaluateScopePipeline(projectId, scopeSelectionId) {
       ? scopeRecords.filter(r => assignedPartitionIds.has(r.partitionId))
       : [];
 
-    // Use Web Worker for large record sets
+    // Expand per-floor records for floor-level calculations
+    const pipelineRecords = expandFloorRecords(template, calc.inputValues || {}, calcRecords);
+
+    // Use Web Worker for large record sets (>10K records, e.g., multi-building floor calculations)
     /** @type {EvaluateCalculationResult} */
     let result;
-    if (calcRecords.length > 1000) {
-      result = await evaluateInWorker(calc, template, calcRecords, {}, upstreamOutputs);
+    if (pipelineRecords.length > 10000) {
+      result = await evaluateInWorker(calc, template, pipelineRecords, {}, upstreamOutputs);
     } else {
-      result = evaluateCalculation(calc, template, calcRecords, {}, upstreamOutputs);
+      result = evaluateCalculation(calc, template, pipelineRecords, {}, upstreamOutputs);
     }
 
     // Store outputs for downstream calculations
@@ -644,6 +695,30 @@ async function evaluateInWorker(activeCalc, template, partitionRecords, catalogs
     // Fallback to main thread
     return evaluateCalculation(activeCalc, template, partitionRecords, catalogs, upstreamOutputs);
   }
+}
+
+// ===== Floor-Level Visibility =====
+
+/**
+ * Check whether a scope definition is floor-level (has floor estimating capabilities).
+ * Floor-level scopes have a FloorCount custom field or floor-related takeoff categories.
+ * Used to conditionally show floor estimating UI elements.
+ *
+ * @param {Record<string, any>} scopeDefinition - The scope definition record
+ * @returns {boolean}
+ */
+export function isFloorLevelScope(scopeDefinition) {
+  // Check custom fields for floor_count
+  const customFields = scopeDefinition.custom_fields || [];
+  const hasFloorField = customFields.some(
+    (/** @type {Record<string, any>} */ f) => f.field_name === 'floor_count',
+  );
+  if (hasFloorField) return true;
+
+  // Check takeoff categories for floor-related keywords
+  const takeoffCats = scopeDefinition.takeoff_categories || [];
+  const floorKeywords = ['floors', 'floor-systems', 'columns', 'slab'];
+  return takeoffCats.some((/** @type {string} */ cat) => floorKeywords.includes(cat));
 }
 
 // ===== Utility Functions =====

@@ -111,6 +111,26 @@ function buildSampleDependencies(templates) {
     }
   }
 
+  // Floor Slab Area → Sound Mat (floor area feeds sound mat installation)
+  const floorSlabTpl = templates.find(t => t.name === 'Floor Slab Area');
+  const soundMatTpl = templates.find(t => t.name === 'Sound Mat');
+  if (floorSlabTpl && soundMatTpl) {
+    const slabAreaOutput = floorSlabTpl.formulas.find(f => f.classification === 'output' && f.name === 'TotalAreaSF');
+    const matAreaInput = soundMatTpl.formulas.find(f => f.classification === 'input' && f.name === 'FloorArea');
+    if (slabAreaOutput && matAreaInput) {
+      deps.push({
+        id: '',
+        upstream_template_id: floorSlabTpl.id,
+        upstream_template_name: floorSlabTpl.name,
+        upstream_output_formula: slabAreaOutput.name,
+        downstream_template_id: soundMatTpl.id,
+        downstream_template_name: soundMatTpl.name,
+        downstream_input_formula: matAreaInput.name,
+        description: 'Floor slab total area feeds sound mat floor area input',
+      });
+    }
+  }
+
   return deps;
 }
 
