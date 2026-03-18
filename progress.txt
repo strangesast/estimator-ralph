@@ -427,3 +427,16 @@
   - Disable export button when no data loaded (`rows.length === 0`)
   - `simpleHash()` provides a simple deterministic 32-bit hash for audit logging — sufficient for change detection, not cryptographic
 ---
+
+## 2026-03-18 - US-029
+- Implemented Construct Connect CSV export with deterministic output
+- Added `constructConnectToCSV()`, `exportConstructConnectCSV()`, `escapeCSVField()`, `simpleHash()` to `src/construct-connect.js`
+- Added Export CSV button (disabled when no data) to the Construct Connect view in `src/app.js`
+- Handles both 1-tier (8 columns) and 2-tier (9 columns with Bid Area Tier 2) based on `hasTier2` metadata flag
+- Export logs audit event with format, row count, column count, content hash, and hasTier2 flag
+- Deterministic: same data produces byte-identical CSV (sorted by row order, consistent RFC 4180 escaping)
+- **Learnings for future iterations:**
+  - Export pattern: `toCSV(rows)` for pure string conversion + `exportCSV(projectId)` for download + audit — mirrors item-cost.js pattern
+  - CC tier detection relies on `meta.hasTier2` stored at import time — export uses same flag for column selection
+  - `escapeCSVField()` is duplicated in item-cost.js and construct-connect.js — could be extracted to a shared util if more exports are added
+---
