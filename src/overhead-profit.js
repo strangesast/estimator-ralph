@@ -506,3 +506,25 @@ function normalizeCostCategory(itemType) {
   if (lower === 'overhead' || lower === 'oh') return 'Overhead';
   return itemType || 'Other';
 }
+
+/**
+ * Compute overhead, profit, contingency, and grand total from direct costs and rates.
+ * @param {number} directCostSubtotal
+ * @param {number} overheadRate - percentage (e.g. 12 for 12%)
+ * @param {number} profitRate - percentage (e.g. 10 for 10%)
+ * @param {number} contingencyRate - percentage (e.g. 5 for 5%)
+ * @returns {{ overheadAmount: number, profitAmount: number, contingencyAmount: number, grandTotal: number, subtotalWithOverhead: number, subtotalWithProfit: number }}
+ */
+export function computeOverheadProfit(directCostSubtotal, overheadRate, profitRate, contingencyRate) {
+  const overheadAmount = directCostSubtotal * (overheadRate / 100);
+  const subtotalWithOverhead = directCostSubtotal + overheadAmount;
+  const profitAmount = subtotalWithOverhead * (profitRate / 100);
+  const subtotalWithProfit = subtotalWithOverhead + profitAmount;
+  const contingencyAmount = contingencyRate > 0
+    ? subtotalWithProfit * (contingencyRate / 100)
+    : 0;
+  const grandTotal = subtotalWithProfit + contingencyAmount;
+  return { overheadAmount, profitAmount, contingencyAmount, grandTotal, subtotalWithOverhead, subtotalWithProfit };
+}
+
+export { buildSummaryText, normalizeCostCategory };
