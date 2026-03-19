@@ -654,3 +654,15 @@ function fnv1aHash(str) {
   }
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
+
+// ===== Exports for testing =====
+export {
+  buildBudgetLines,
+  normalizeCostCategory,
+  inferDivision,
+  csvEscape,
+  fnv1aHash,
+  safeName,
+  exportCostBudgetCSV,
+  COST_CATEGORIES,
+};
