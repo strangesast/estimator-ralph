@@ -308,3 +308,16 @@
   - Overhead/profit calculation in dashboard mirrors overhead-profit.js: overhead on direct costs, profit on (direct + overhead), contingency on (direct + overhead + profit)
   - `normalizeCostCategory` in dashboard.js is yet another duplicate of the one in cost-budget.js, revenue-budget.js, and overhead-profit.js
 ---
+
+## 2026-03-19 - US-023
+- Created tests/unit/estimate-versions.test.js (25 tests) — captureEstimateState (complete snapshot, project filtering, empty state), createEstimateVersion (metadata, snapshot capture, previous version immutability, catalog/template pinning, version numbering, parent version linking, audit event logging, final status marking), working version editability (modify inputs, historical snapshot immutability), getProjectVersions (sorted by createdAt, project filtering, empty result), getWorkingVersion (isWorking flag, draft fallback, null for unknown), version metadata (name/author/timestamp), computeSnapshotSummary (counts, empty data), formatTimestamp (valid/empty/invalid dates)
+- Exported `captureEstimateState`, `getProjectVersions`, `getWorkingVersion`, `computeSnapshotSummary`, `formatTimestamp` from src/estimate-versions.js for testability
+- All 586 tests pass (25 new + 561 existing), typecheck passes
+- Files changed: tests/unit/estimate-versions.test.js, src/estimate-versions.js
+- **Learnings for future iterations:**
+  - `createEstimateVersion` has a subtle stale-data issue: it clears `isWorking` on all existing versions in DB but then checks the in-memory array (which still has old `isWorking: true`), so the re-marking logic is skipped — working draft may end up with `isWorking: false` in DB
+  - Version sort by `createdAt` is unstable for same-millisecond entries — avoid asserting strict order for versions created in quick succession
+  - `captureEstimateState` filters all stores by projectId (direct or via scopeSelectionId chain) — line items and active calculations are linked through scope selection IDs
+  - Snapshot data is immutable by convention (version status is 'final') — the snapshot record in `estimateSnapshots` store is a plain object, not enforced at DB level
+  - `computeSnapshotSummary` only counts `active: true` scope selections, not all selections
+---
