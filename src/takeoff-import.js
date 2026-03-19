@@ -1200,3 +1200,19 @@ function renderCompletionStep(container, projectId, scopeSelectionId, scopeName,
 
   container.appendChild(completionCard);
 }
+
+// ===== Exports for testing =====
+export {
+  parseCSV,
+  normalizeHeader,
+  parseNumber,
+  detectFormat,
+  parseItemCostFormat,
+  parseConstructConnectFormat,
+  detectScopeAssignments,
+  storeImportedRecords,
+  SAMPLE_ITEM_COST_CSV,
+  SAMPLE_CC_CSV,
+  ITEM_COST_HEADERS,
+  CC_HEADERS,
+};
