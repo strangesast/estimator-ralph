@@ -178,7 +178,7 @@ export async function renderDashboard(container, projectId) {
  * @param {string} projectId
  * @returns {Promise<DashboardData>}
  */
-async function loadDashboardData(projectId) {
+export async function loadDashboardData(projectId) {
   const startTime = performance.now();
 
   // Parallel data loading
@@ -554,7 +554,7 @@ function buildScopeChart(data) {
  * @param {string} itemType
  * @returns {string}
  */
-function normalizeCostCategory(itemType) {
+export function normalizeCostCategory(itemType) {
   const lower = (itemType || '').toLowerCase();
   if (lower === 'material') return 'Material';
   if (lower === 'labor') return 'Labor';
