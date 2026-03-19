@@ -46,7 +46,7 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "Read src/app.js to understand the route definitions and router logic. Read src/ui.js to understand the el(), pageHeader(), and emptyState() helper signatures. Tests run in jsdom environment."
     },
     {
@@ -70,7 +70,7 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "Use fake-indexeddb to mock IndexedDB in the test environment. Import from src/db.js. The STORES constant lists all object store names. Use the db-setup.js helper if needed."
     },
     {
@@ -93,7 +93,7 @@
         "Typecheck passes"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "Uses fake-indexeddb. These test the catalog versioning (parentVersionId chain), recalculation flag helpers, FNV-1a hash-based line item deduplication, and audit log append-only behavior."
     },
     {
@@ -121,7 +121,7 @@
         "Typecheck passes"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "The engine uses a recursive descent parser (no eval). Import evaluateFormula from src/engine.js. Each test creates a formula definition and evaluates it with known input values, asserting the numeric result. The engine handles PERCENT values (5 means 5%, engine divides by 100)."
     },
     {
@@ -147,7 +147,7 @@
         "Typecheck passes"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "Import evaluateAll, evaluateChanged, getEvaluationOrder from src/engine.js. For incremental evaluation tests, verify unchanged branches by checking evaluation order or call count. Explanation tests should assert the explanation string contains human-readable text, not raw formula variable names."
     },
     {
@@ -174,7 +174,7 @@
         "Typecheck passes"
       ],
       "priority": 7,
-      "passes": false,
+      "passes": true,
       "notes": "Import evaluateCalculation from src/line-item-engine.js. This tests the full pipeline: active calculation + takeoff records + catalogs → explained line items. Uses fake-indexeddb for any database operations."
     },
     {
@@ -198,7 +198,7 @@
         "Typecheck passes"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/cost-codes.js. Uses fake-indexeddb. Test the importCostCodesFromCSV function with various CSV edge cases."
     },
     {
@@ -219,7 +219,7 @@
         "Typecheck passes"
       ],
       "priority": 9,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/material-codes.js. Uses fake-indexeddb."
     },
     {
@@ -239,7 +239,7 @@
         "Typecheck passes"
       ],
       "priority": 10,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/wage-rates.js. Burden calculation reuses the calculation engine — it's a calculation template. Uses fake-indexeddb."
     },
     {
@@ -258,7 +258,7 @@
         "Typecheck passes"
       ],
       "priority": 11,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/scope-definitions.js. Uses fake-indexeddb."
     },
     {
@@ -278,7 +278,7 @@
         "Typecheck passes"
       ],
       "priority": 12,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/calculation-templates.js. Uses fake-indexeddb."
     },
     {
@@ -299,7 +299,7 @@
         "Typecheck passes"
       ],
       "priority": 13,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/calculation-dependencies.js. Uses fake-indexeddb."
     },
     {
@@ -319,7 +319,7 @@
         "Typecheck passes"
       ],
       "priority": 14,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/workflow.js. Uses fake-indexeddb."
     },
     {
@@ -341,7 +341,7 @@
         "Typecheck passes"
       ],
       "priority": 15,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/projects.js. Uses fake-indexeddb. Requires sample scope definitions and catalog data to be seeded for scope selection tests."
     },
     {
@@ -367,7 +367,7 @@
         "Typecheck passes"
       ],
       "priority": 16,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/takeoff-import.js. Uses fake-indexeddb. Create test CSV strings inline for each test case."
     },
     {
@@ -389,7 +389,7 @@
         "Typecheck passes"
       ],
       "priority": 17,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/scope-configuration.js. Uses fake-indexeddb."
     },
     {
@@ -410,7 +410,7 @@
         "Typecheck passes"
       ],
       "priority": 18,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/line-item-views.js. Tests the data/logic layer, not the DOM rendering."
     },
     {
@@ -433,7 +433,7 @@
         "Typecheck passes"
       ],
       "priority": 19,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/cost-budget.js. Tests both aggregation logic and CSV export determinism."
     },
     {
@@ -452,7 +452,7 @@
         "Typecheck passes"
       ],
       "priority": 20,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/revenue-budget.js. Uses fake-indexeddb."
     },
     {
@@ -473,7 +473,7 @@
         "Typecheck passes"
       ],
       "priority": 21,
-      "passes": false,
+      "passes": true,
       "notes": "Import from src/overhead-profit.js. Uses fake-indexeddb."
     },
     {
