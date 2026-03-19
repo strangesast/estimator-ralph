@@ -951,3 +951,12 @@ async function showCompareVersionsModal(container, projectId) {
     selectB.selectedIndex = 1;
   }
 }
+
+// ===== Exports for testing =====
+export {
+  captureEstimateState,
+  getProjectVersions,
+  getWorkingVersion,
+  computeSnapshotSummary,
+  formatTimestamp,
+};
