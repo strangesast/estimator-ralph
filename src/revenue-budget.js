@@ -519,3 +519,6 @@ function normalizeCostCategory(itemType) {
   if (lower === 'overhead' || lower === 'oh') return 'Overhead';
   return itemType || 'Other';
 }
+
+// ===== Exports for testing =====
+export { buildRevenueLines, normalizeCostCategory };
