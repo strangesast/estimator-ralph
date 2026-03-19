@@ -1098,3 +1098,13 @@ function getStageDescription(subpage) {
   };
   return descriptions[subpage] || 'complete this workflow step';
 }
+
+// ===== Exports for testing =====
+export {
+  createInitialEstimate,
+  pinCurrentCatalogVersions,
+  getProjectScopeSelections,
+  handleScopeToggle,
+  loadSampleProjects,
+  SAMPLE_PROJECTS,
+};
