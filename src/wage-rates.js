@@ -58,7 +58,7 @@ const BURDEN_INFO = {
  * @param {WageRate} wage
  * @returns {import('./engine.js').EvaluateAllResult}
  */
-function computeBurden(wage) {
+export function computeBurden(wage) {
   /** @type {import('./engine.js').FormulaDef[]} */
   const formulas = [
     { name: 'BaseRate', expression: 'BaseRate', classification: 'input', human_description: 'Base Rate', unit_of_measure: '$/hr', default_value: wage.base_rate },
@@ -101,7 +101,7 @@ function computeBurden(wage) {
  * @param {WageRate} wage
  * @returns {number}
  */
-function computeBurdenedRate(wage) {
+export function computeBurdenedRate(wage) {
   const result = computeBurden(wage);
   return result.values['BurdenedRate'];
 }
@@ -191,7 +191,7 @@ function parseNumber(raw, fallback) {
  * @param {string} csvText
  * @returns {Promise<number>} Number of records imported
  */
-async function importFromCSV(csvText) {
+export async function importFromCSV(csvText) {
   const rows = parseCSV(csvText);
   if (rows.length < 2) throw new Error('CSV must have a header row and at least one data row.');
 
