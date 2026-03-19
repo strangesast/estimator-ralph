@@ -642,3 +642,6 @@ export async function renderLaborLineItems(container, projectId) {
 export async function renderEquipmentLineItems(container, projectId) {
   await renderLineItemView(container, projectId, 'equipment');
 }
+
+// ===== Exports for testing =====
+export { VIEW_CONFIGS, classifyValueType, getExplanationForField };
