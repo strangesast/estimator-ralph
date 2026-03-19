@@ -708,3 +708,11 @@ function showAddCalculationModal(pageContainer, projectId, scopeSelectionId, ava
   overlay.appendChild(modal);
   pageContainer.appendChild(overlay);
 }
+
+// ===== Exports for testing =====
+export {
+  buildDefaultInputs,
+  aggregatePartitionQuantity,
+  computeAssignedQuantity,
+  saveAndRecalculate,
+};
