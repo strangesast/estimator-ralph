@@ -295,3 +295,16 @@
   - `buildSummaryText` only includes rate components when rate > 0 — it omits zero-rate items from the summary string
   - `normalizeCostCategory` in overhead-profit.js is a duplicate of the one in cost-budget.js and revenue-budget.js — same aliases and behavior
 ---
+
+## 2026-03-19 - US-022
+- Created tests/unit/dashboard.test.js (30 tests) — normalizeCostCategory (material, labor, equipment, subcontractor/sub, travel, overhead/oh, unknown, null/empty), loadDashboardData aggregate costs by category (totals, mixed case, directCostSubtotal, project filtering), aggregate by scope (per-scope totals, scope names, inactive exclusion), grand total (no rates, with overhead/profit/contingency, sum of components), percentage per category (sum to 100%, per-category correctness), empty estimate (all zeros, default version), recalculation status (false, true, other project ignored), allStagesComplete (no items, no stages, all complete, no selections), estimate version (latest, missing version field)
+- Exported `loadDashboardData` and `normalizeCostCategory` from src/dashboard.js for testability
+- All 561 tests pass (30 new + 531 existing, 1 pre-existing flaky in db-advanced), typecheck passes
+- Files changed: tests/unit/dashboard.test.js, src/dashboard.js
+- **Learnings for future iterations:**
+  - dashboard.js `loadDashboardData` is async and reads from 7 stores in parallel — uses `Promise.all` for performance
+  - `allStagesComplete` requires: required stages completed ('scope-definition', 'overhead-profit') AND selections.length > 0 AND projectItems.length > 0
+  - `hasRecalcPending` checks `activeCalculations` records with `needsRecalculation === true` for the project
+  - Overhead/profit calculation in dashboard mirrors overhead-profit.js: overhead on direct costs, profit on (direct + overhead), contingency on (direct + overhead + profit)
+  - `normalizeCostCategory` in dashboard.js is yet another duplicate of the one in cost-budget.js, revenue-budget.js, and overhead-profit.js
+---
