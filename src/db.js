@@ -364,4 +364,14 @@ export async function logAuditEvent(action, entityType, entityId, versionId, use
   });
 }
 
+/**
+ * Reset the cached database instance. For testing only.
+ */
+export function _resetForTesting() {
+  if (dbInstance) {
+    dbInstance.close();
+  }
+  dbInstance = null;
+}
+
 export { STORES, generateId };
